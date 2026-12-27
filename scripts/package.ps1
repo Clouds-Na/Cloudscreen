@@ -1,0 +1,28 @@
+# Run scripts/run.cmd test first. Supply the original Qt Base tar.xz in build/release-input.
+$ErrorActionPreference = 'Stop'
+Set-Location (Join-Path $PSScriptRoot '..')
+$qt = if ($env:QT_ROOT) { $env:QT_ROOT } else { 'D:\Tool\Qt\6.12.1\mingw_64' }
+$gcc = if ($env:GCC_ROOT) { $env:GCC_ROOT } else { 'D:\Tool\GCC\mingw1510_64' }
+$env:Path = "$qt\bin;$gcc\bin;$env:Path"
+$source = Get-Item 'build/release-input/qtbase-everywhere-src-6.12.1.tar.xz'
+if ((Get-FileHash $source.FullName).Hash -ne 'cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53') {
+    throw 'Qt Base source checksum mismatch'
+}
+$stage = "build/stage-$([guid]::NewGuid())"
+$folder = "$stage/C_Screen"
+New-Item -ItemType Directory -Force -Path "$folder/licenses/Qt", 'build/release' | Out-Null
+Copy-Item build/desktop/C_Screen.exe,LICENSE,README.md,THIRD_PARTY.md -Destination $folder
+& "$qt/bin/windeployqt.exe" --release --no-translations --no-opengl-sw --no-system-d3d-compiler --skip-plugin-types generic,iconengines,imageformats,tls,networkinformation "$folder/C_Screen.exe"
+if ($LASTEXITCODE) { throw 'Qt deployment failed' }
+Copy-Item "$gcc/licenses/gcc","$gcc/licenses/winpthreads" -Destination "$folder/licenses" -Recurse
+Copy-Item "$qt/sbom/qtbase-6.12.1.spdx" "$folder/licenses/Qt"
+tar.exe -xf $source.FullName -C "$folder/licenses/Qt" --strip-components 1 qtbase-everywhere-src-6.12.1/LICENSES
+if ($LASTEXITCODE) { throw 'Qt license extraction failed' }
+foreach ($file in 'licenses/Qt/LICENSES/LGPL-3.0-only.txt','licenses/Qt/LICENSES/GPL-3.0-only.txt','platforms/qwindows.dll','Qt6Widgets.dll','libstdc++-6.dll','libwinpthread-1.dll','libgcc_s_seh-1.dll') {
+    if (!(Test-Path "$folder/$file")) { throw "Missing $file" }
+}
+$zip = 'build/release/C_Screen-Windows-x64.zip'
+Compress-Archive -Path $folder -DestinationPath $zip -Force
+Get-FileHash -Path $zip,$source.FullName | ForEach-Object {
+    "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"
+} | Set-Content -Encoding ascii build/release/SHA256SUMS.txt

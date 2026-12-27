@@ -1,0 +1,7 @@
+add_test(NAME window_lifecycle COMMAND C_Screen --smoke-test)
+set_tests_properties(window_lifecycle PROPERTIES TIMEOUT 10)
+find_package(Qt6 REQUIRED COMPONENTS Test)
+add_executable(capture_tests capture_tests.cpp)
+target_link_libraries(capture_tests PRIVATE capture Qt6::Test)
+add_test(NAME capture_flow COMMAND capture_tests)
+set_tests_properties(capture_flow PROPERTIES TIMEOUT 30 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

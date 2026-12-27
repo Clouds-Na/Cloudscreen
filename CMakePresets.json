@@ -1,0 +1,16 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "desktop",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/desktop",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_PREFIX_PATH": "$env{QT_ROOT}",
+        "CMAKE_CXX_COMPILER": "$env{GCC_ROOT}/bin/g++.exe"
+      }
+    }
+  ],
+  "buildPresets": [{"name": "desktop", "configurePreset": "desktop"}]
+}
