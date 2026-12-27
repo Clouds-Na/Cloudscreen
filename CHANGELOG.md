@@ -1,5 +1,14 @@
 # 版本记录
 
+## v0.5.0 · 标注工具扩展
+
+**[下载 Windows x64 便携版](https://github.com/Clouds-Na/C_Screen/releases/download/v0.5.0/C_Screen-Windows-x64.zip)**。升级前请先从托盘退出旧版，再完整解压到新目录并双击 `C_Screen.exe`。
+
+- 新增马赛克和不透明实心遮盖。遮盖位于普通标注上方，不受橡皮擦影响。
+- 新增中英文多行文字、字号与颜色、拖动移位和双击修改。
+- 新增自由画笔和局部橡皮擦。每次拖动为一步，支持撤销和重做。
+- 工具栏扩展到 13 个图标，窄屏自动换行。原有快速截图入口保留。
+
 ## v0.4.0 · 图标工具栏与截图标注
 
 **[下载 Windows x64 便携版](https://github.com/Clouds-Na/C_Screen/releases/download/v0.4.0/C_Screen-Windows-x64.zip)**。升级前请先从托盘退出旧版，再完整解压到新目录并双击 `C_Screen.exe`。

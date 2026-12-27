@@ -4,6 +4,8 @@
 #include <optional>
 
 class EditorBar;
+class QPlainTextEdit;
+class QShortcut;
 class Overlay final : public QDialog {
     Q_OBJECT
 public:
@@ -14,13 +16,19 @@ public:
 signals:
     void copyRequested();
 private:
-    enum class Drag { None, Initial, Move, Resize, Draw };
+    enum class Drag { None, Initial, Move, Resize, Draw, TextMove };
     void edit();
     void sync();
     void abortDrag();
     void dragTo(QPointF pos);
 
     void copyNow();
+    void beginText(QPoint pos, int index=-1);
+    void finishText(bool commit);
+    void updateTextStyle();
+    bool eventFilter(QObject *obj,QEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *e) override;
+    void refreshCursor();
     QRectF displayBox() const;
     QRect badge(const QRectF &box, QString *text = nullptr) const;
     void changeSelection(const QRect &next);
@@ -34,6 +42,10 @@ private:
     QImage frame;
     Editor doc;
     EditorBar *bar = nullptr;
+    QPlainTextEdit *input = nullptr;
+    QShortcut *flip = nullptr;
+    int textIndex = -1;
+    QPoint textAnchor;
     QRect selected;
     QPointF anchor;
     QPoint handle;

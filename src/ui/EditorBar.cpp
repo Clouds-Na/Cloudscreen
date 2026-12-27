@@ -7,7 +7,7 @@ namespace {
 const char *icons[] = {
 #include "editor_icons.inc"
 };
-static_assert(std::size(icons)==9);
+static_assert(std::size(icons)==13);
 
 QIcon iconAt(int i)
 {
@@ -26,17 +26,18 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
     setAttribute(Qt::WA_NoMousePropagation);
     setStyleSheet(R"(
         QFrame#editorBar {background:#ffffff;border:1px solid #cfd9e7;border-radius:10px}
-        QToolButton {border:1px solid transparent;border-radius:6px;background:transparent}
+        QToolButton {border:1px solid transparent;border-radius:6px;background:transparent;color:#203654}
         QToolButton:hover {background:#edf3fc}
-        QToolButton:checked {background:#dceaff;border-color:#a7c7ff}
+        QToolButton:checked {background:#dceaff;border-color:#a7c7ff;color:#184896}
         QToolButton#copy {background:#235acb}
         QToolButton#copy:hover {background:#163f9b}
         QToolButton:pressed {background:#bcd5ff}
     )");
-    QStringList names{"move","rect","ellipse","line","arrow","undo","redo","cancel","copy"};
+    QStringList names{"move","rect","ellipse","line","arrow","mosaic","text","pen","eraser","undo","redo","cancel","copy"};
     QStringList labels{"调整选区 · 方向键微调 · Tab 移动工具栏","矩形","椭圆","直线","箭头",
+                       "马赛克 / 实心遮盖","文字 · 点击输入，双击修改，拖动移动","自由画笔","橡皮擦 · 不擦除遮盖",
                        "撤销 · Ctrl+Z","重做 · Ctrl+Y","取消 · Esc","复制 · Ctrl+C"};
-    for (int i=0;i<9;i++) {
+    for (int i=0;i<13;i++) {
         auto *b = actions[i] = new QToolButton(this);
         b->setObjectName(names[i]);
         b->setToolTip(labels[i]);
@@ -44,21 +45,21 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
         b->setFocusPolicy(Qt::NoFocus);
         b->setIcon(iconAt(i));
         b->setIconSize({22,22});
-        if (i<5) {
+        if (i<9) {
             b->setCheckable(true);
             b->setAutoExclusive(true);
             connect(b,&QToolButton::clicked,this,[this,i]{ select(Tool(i)); });
         }
     }
     actions[0]->setChecked(true);
-    actions[5]->setEnabled(false);
-    actions[6]->setEnabled(false);
-    connect(&history,&QUndoStack::canUndoChanged,actions[5],&QWidget::setEnabled);
-    connect(&history,&QUndoStack::canRedoChanged,actions[6],&QWidget::setEnabled);
-    connect(actions[5],&QToolButton::clicked,&history,&QUndoStack::undo);
-    connect(actions[6],&QToolButton::clicked,&history,&QUndoStack::redo);
-    connect(actions[7],&QToolButton::clicked,this,&EditorBar::cancelRequested);
-    connect(actions[8],&QToolButton::clicked,this,&EditorBar::copyRequested);
+    actions[9]->setEnabled(false);
+    actions[10]->setEnabled(false);
+    connect(&history,&QUndoStack::canUndoChanged,actions[9],&QWidget::setEnabled);
+    connect(&history,&QUndoStack::canRedoChanged,actions[10],&QWidget::setEnabled);
+    connect(actions[9],&QToolButton::clicked,this,[this]{ emit historyRequested(false); });
+    connect(actions[10],&QToolButton::clicked,this,[this]{ emit historyRequested(true); });
+    connect(actions[11],&QToolButton::clicked,this,&EditorBar::cancelRequested);
+    connect(actions[12],&QToolButton::clicked,this,&EditorBar::copyRequested);
     for(auto &d:dividers) {
         d=new QFrame(this);
         d->setStyleSheet("background:#d6deeb");
@@ -68,7 +69,7 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
     row->setContentsMargins(0,0,0,0);
     row->setSpacing(1);
     auto *palette = new QButtonGroup(this);
-    auto *weights = new QButtonGroup(this);
+    auto *widthGroup = new QButtonGroup(this);
     auto swatch = [&](QColor ink, int width, QString name) {
         auto *b = new QToolButton(styles);
         b->setFocusPolicy(Qt::NoFocus);
@@ -92,11 +93,13 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
         p.end();
         b->setIcon(QIcon(px));
         b->setIconSize({20,20});
-        (width ? weights : palette)->addButton(b);
+        (width ? widthGroup : palette)->addButton(b);
+        (width ? weights : colors).append(b);
         b->setChecked(width ? width==stroke : ink==color);
         connect(b,&QToolButton::clicked,this,[this,ink,width]{
             if (width) stroke=width;
             else color=ink;
+            emit styleChanged();
         });
         row->addWidget(b);
     };
@@ -108,6 +111,68 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
     swatch(Qt::white,0,"白色");
     row->addStretch();
     for (int w:{2,4,7}) swatch(QColor("#203654"),w,QString("%1 像素").arg(w));
+    auto choices=[&](QHBoxLayout *layout, QString prefix, QList<int> values, int *value) {
+        auto *group=new QButtonGroup(this);
+        for (int n:values) {
+            auto *b=new QToolButton;
+            b->setFocusPolicy(Qt::NoFocus);
+            b->setCheckable(true);
+            group->addButton(b);
+            b->setChecked(n==*value);
+            b->setObjectName(prefix+QString::number(n));
+            b->setFixedSize(34,28);
+            QString label;
+            if (prefix=="size") {
+                sizes.append(b);
+                b->setText(QString::number(n));
+                label=QString("字号 %1 px").arg(n);
+            } else {
+                QPixmap image(72,60);
+                image.fill(Qt::transparent);
+                QPainter p(&image);
+                p.setRenderHint(QPainter::Antialiasing);
+                if (prefix=="block") {
+                    label=n ? QString("马赛克 · %1 px").arg(n) : "实心遮盖 · 适合敏感信息";
+                    const int units=n==8?6:n==16?4:n==32?2:1;
+                    const int step=48/units;
+                    for(int y=0;y<units;++y)for(int x=0;x<units;++x)
+                        p.fillRect(12+x*step,6+y*step,step,step,
+                                   (x+y)%2?QColor("#bdc9de"):QColor("#172234"));
+                } else {
+                    label=QString("橡皮直径 %1 px").arg(n);
+                    p.setPen(QPen(QColor("#203654"),4));
+                    const int radius=n==12?8:n==24?15:22;
+                    p.drawEllipse(QPoint(36,30),radius,radius);
+                }
+                p.end();
+                b->setIcon(QIcon(image));
+                b->setIconSize({24,20});
+            }
+            b->setToolTip(label);
+            b->setAccessibleName(label);
+            layout->addWidget(b);
+            connect(b,&QToolButton::clicked,this,[this,value,n]{*value=n; emit styleChanged();});
+        }
+    };
+    choices(row,"size",{18,28,42},&fontSize);
+    auto page=[&](QWidget *&widget){
+        widget=new QWidget(this);
+        auto *layout=new QHBoxLayout(widget);
+        layout->setContentsMargins(0,0,0,0);
+        layout->setSpacing(6);
+        layout->setAlignment(Qt::AlignCenter);
+        return layout;
+    };
+    choices(page(maskStyles),"block",{8,16,32,0},&blockSize);
+    choices(page(eraseStyles),"erase",{12,24,48},&eraserSize);
+}
+
+void EditorBar::textStyle(QColor ink,int size)
+{
+    color=ink;
+    fontSize=size;
+    for(auto *b:colors) b->setChecked(b->objectName()==color.name());
+    for(auto *b:sizes) b->setChecked(b->text().toInt()==size);
 }
 
 void EditorBar::select(Tool value)
@@ -120,21 +185,25 @@ void EditorBar::select(Tool value)
 void EditorBar::place(QRect box)
 {
     const QSize screen=parentWidget()->size();
-    const bool compact=screen.width()<404;
+    const bool compact=screen.width()<564;
     const bool styling=tool!=Tool::Move;
     const int base=compact?90:50;
-    const int w=compact?260:388;
-    const int h=base+(styling?32:0);
-    for (int i=0;i<9;++i) {
-        int x=compact ? 11+(i%5)*48 : 6+i*40+(i>=5?9:0)+(i>=7?9:0);
-        actions[i]->setGeometry(x,compact && i>=5 ? 46 : 6,38,38);
+    const int w=compact?296:548;
+    const int h=base+(styling?34:0);
+    for (int i=0;i<13;++i) {
+        int x=compact ? 9+(i%7)*40 : 6+i*40+(i>=9?9:0)+(i>=11?9:0);
+        actions[i]->setGeometry(x,compact && i>=7 ? 46 : 6,38,38);
     }
     for(int i=0;i<2;++i){
         dividers[i]->setVisible(!compact);
-        dividers[i]->setGeometry(i?299:210,14,1,22);
+        dividers[i]->setGeometry(i?459:370,14,1,22);
     }
-    styles->setVisible(styling);
-    styles->setGeometry(8,base,w-16,26);
+    for(auto *b:weights) b->setVisible(tool!=Tool::Text);
+    for(auto *b:sizes) b->setVisible(tool==Tool::Text);
+    styles->setVisible(styling && tool!=Tool::Mosaic && tool!=Tool::Eraser);
+    maskStyles->setVisible(tool==Tool::Mosaic);
+    eraseStyles->setVisible(tool==Tool::Eraser);
+    for(auto *page:{styles,maskStyles,eraseStyles}) page->setGeometry(8,base,w-16,28);
     int x=qBound(0,box.right()+1-w,qMax(0,screen.width()-w));
     int y=box.bottom()+13;
     if (y+h>screen.height()) y=box.top()-h-12;

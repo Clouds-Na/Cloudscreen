@@ -18,7 +18,12 @@ add_executable(capture_bench EXCLUDE_FROM_ALL capture_bench.cpp)
 target_link_libraries(capture_bench PRIVATE capture Qt6::Test psapi)
 add_executable(editor_tests editor_tests.cpp)
 target_link_libraries(editor_tests PRIVATE capture Qt6::Test)
+add_executable(annotation_tests annotation_tests.cpp)
+target_link_libraries(annotation_tests PRIVATE capture Qt6::Test)
 foreach(scale IN ITEMS 1 1.25 1.5 2)
+    add_test(NAME annotation_flow_${scale} COMMAND annotation_tests)
+    set_tests_properties(annotation_flow_${scale} PROPERTIES TIMEOUT 20
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=${scale}")
     add_test(NAME editor_flow_${scale} COMMAND editor_tests)
     set_tests_properties(editor_flow_${scale} PROPERTIES TIMEOUT 20
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=${scale}")

@@ -7,7 +7,7 @@ int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
     app.setApplicationName("C_Screen");
-    app.setApplicationVersion("0.4.0");
+    app.setApplicationVersion("0.5.0");
     const bool smoke = app.arguments().contains("--smoke-test");
     InstanceGuard guard(smoke ? "CloudsNa.C_Screen.Smoke" : "CloudsNa.C_Screen");
     if (!guard.valid()) {
