@@ -1,26 +1,27 @@
-#include "ui/TestWindow.h"
-#include "app/CaptureSession.h"
+#include "app/TrayController.h"
 #include <QApplication>
-#include <QPushButton>
+#include <QMessageBox>
 #include <QTimer>
-#include <QWindow>
 
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
-    TestWindow window;
-    CaptureSession session(window);
-    window.show();
+    app.setApplicationName("C_Screen");
+    app.setApplicationVersion("0.2.0");
+    const bool smoke = app.arguments().contains("--smoke-test");
+    InstanceGuard guard(smoke ? "CloudsNa.C_Screen.Smoke" : "CloudsNa.C_Screen");
+    if (!guard.valid()) {
+        QMessageBox::critical(nullptr, "C_Screen", "无法检查程序运行状态，请重试。");
+        return 1;
+    }
+    if (guard.duplicate()) return smoke ? 1 : 0;
 
-    if (app.arguments().contains("--smoke-test")) {
-        QTimer::singleShot(750, &window, [&] {
-            if (!window.windowHandle() || !window.windowHandle()->isExposed()
-                || !window.exitButton.isVisible() || window.grab().isNull()) {
-                app.exit(1);
-                return;
-            }
-            window.exitButton.click();
-        });
+    CaptureSession session;
+    TrayController controller(session);
+    QObject::connect(&guard, &InstanceGuard::launchedAgain, &controller, &TrayController::remind);
+    controller.start(QSystemTrayIcon::isSystemTrayAvailable());
+    if (smoke) {
+        QTimer::singleShot(600, &app, [&] { app.exit(controller.ready() ? 0 : 1); });
     }
     return app.exec();
 }

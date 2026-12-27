@@ -1,4 +1,5 @@
 #include "app/CaptureSession.h"
+#include "app/TrayController.h"
 #include "ui/TestWindow.h"
 #include "ui/Overlay.h"
 #include "core/Selection.h"
@@ -46,12 +47,10 @@ static int exercise(bool native)
         CHECK(QApplication::platformName()=="offscreen");
         clip->setText("unchanged");
     }
-    TestWindow launcher;
-    if (native) launcher.setWindowFlag(Qt::WindowStaysOnTopHint);
     bool failGrab = !native, failWrite = false;
     QImage source, output;
     int grabs=0;
-    CaptureSession session(launcher,[&](QScreen *s){
+    CaptureSession session([&](QScreen *s){
         ++grabs;
         if (failGrab) return QImage();
         return native ? Desktop::capture(s) : source;
@@ -60,7 +59,17 @@ static int exercise(bool native)
         output=img;
         return native || Desktop::copy(img);
     });
-    launcher.show();
+    TrayController controller(session);
+    controller.start(false);
+    TestWindow *window = nullptr;
+    for (auto *widget : QApplication::topLevelWidgets())
+        if (auto *w = dynamic_cast<TestWindow*>(widget)) window = w;
+    CHECK(window);
+    TestWindow &launcher = *window;
+    if (native) {
+        launcher.setWindowFlag(Qt::WindowStaysOnTopHint);
+        launcher.show();
+    }
     CHECK(QTest::qWaitForWindowExposed(&launcher));
     auto begin = [&]() -> Overlay * {
         launcher.startButton.click();
