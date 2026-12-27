@@ -1,5 +1,14 @@
 # 版本记录
 
+## v0.6.0 · PNG 保存与悬浮贴图
+
+**[下载 Windows x64 便携版](https://github.com/Clouds-Na/C_Screen/releases/download/v0.6.0/C_Screen-Windows-x64.zip)**。升级前请先从托盘退出旧版，再完整解压到新目录并双击 `C_Screen.exe`。
+
+- 点击软盘或按 Ctrl+S 在后台保存 PNG，取消或失败时保留选区和标注。
+- 点击图钉或按 Ctrl+T 将当前选区置顶。托盘菜单支持从剪贴板创建贴图。
+- 支持多张贴图、拖动、滚轮缩放、双击复位和独立关闭。缩放后仍能按原尺寸复制与保存。
+- 工具栏扩展为 15 个图标，按可用宽度换行，尺寸提示自动避开工具栏。
+
 ## v0.5.0 · 标注工具扩展
 
 **[下载 Windows x64 便携版](https://github.com/Clouds-Na/C_Screen/releases/download/v0.5.0/C_Screen-Windows-x64.zip)**。升级前请先从托盘退出旧版，再完整解压到新目录并双击 `C_Screen.exe`。

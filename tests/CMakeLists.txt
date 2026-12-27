@@ -20,7 +20,12 @@ add_executable(editor_tests editor_tests.cpp)
 target_link_libraries(editor_tests PRIVATE capture Qt6::Test)
 add_executable(annotation_tests annotation_tests.cpp)
 target_link_libraries(annotation_tests PRIVATE capture Qt6::Test)
+add_executable(output_tests output_tests.cpp)
+target_link_libraries(output_tests PRIVATE capture Qt6::Test)
 foreach(scale IN ITEMS 1 1.25 1.5 2)
+    add_test(NAME output_flow_${scale} COMMAND output_tests)
+    set_tests_properties(output_flow_${scale} PROPERTIES TIMEOUT 25
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=${scale}")
     add_test(NAME annotation_flow_${scale} COMMAND annotation_tests)
     set_tests_properties(annotation_flow_${scale} PROPERTIES TIMEOUT 20
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=${scale}")

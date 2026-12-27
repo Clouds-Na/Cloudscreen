@@ -40,6 +40,12 @@ TrayController::TrayController(CaptureSession &s) : session(s)
     auto *quick = menu.addAction("快速截图 · 松手复制");
     quick->setObjectName("quick");
     connect(quick,&QAction::triggered,this,[this]{request(true,true);});
+    auto *pin=menu.addAction("从剪贴板贴图");
+    pin->setObjectName("pinClipboard");
+    connect(pin,&QAction::triggered,this,[this]{
+        if (!stopped && !session.busy() && !session.pinClipboard())
+            notify("未读到图片，请先复制图片再试。",true);
+    });
     retryAction = menu.addAction("重新注册 Ctrl+Alt+J");
     menu.addSeparator();
     auto *quit = menu.addAction("退出 C_Screen");

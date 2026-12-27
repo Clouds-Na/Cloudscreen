@@ -7,7 +7,7 @@ namespace {
 const char *icons[] = {
 #include "editor_icons.inc"
 };
-static_assert(std::size(icons)==13);
+static_assert(std::size(icons)==15);
 
 QIcon iconAt(int i)
 {
@@ -33,11 +33,11 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
         QToolButton#copy:hover {background:#163f9b}
         QToolButton:pressed {background:#bcd5ff}
     )");
-    QStringList names{"move","rect","ellipse","line","arrow","mosaic","text","pen","eraser","undo","redo","cancel","copy"};
+    QStringList names{"move","rect","ellipse","line","arrow","mosaic","text","pen","eraser","undo","redo","cancel","pin","save","copy"};
     QStringList labels{"调整选区 · 方向键微调 · Tab 移动工具栏","矩形","椭圆","直线","箭头",
                        "马赛克 / 实心遮盖","文字 · 点击输入，双击修改，拖动移动","自由画笔","橡皮擦 · 不擦除遮盖",
-                       "撤销 · Ctrl+Z","重做 · Ctrl+Y","取消 · Esc","复制 · Ctrl+C"};
-    for (int i=0;i<13;i++) {
+                       "撤销 · Ctrl+Z","重做 · Ctrl+Y","取消 · Esc","悬浮贴图 · Ctrl+T","另存 PNG · Ctrl+S","复制 · Ctrl+C"};
+    for (int i=0;i<int(actions.size());i++) {
         auto *b = actions[i] = new QToolButton(this);
         b->setObjectName(names[i]);
         b->setToolTip(labels[i]);
@@ -59,7 +59,9 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
     connect(actions[9],&QToolButton::clicked,this,[this]{ emit historyRequested(false); });
     connect(actions[10],&QToolButton::clicked,this,[this]{ emit historyRequested(true); });
     connect(actions[11],&QToolButton::clicked,this,&EditorBar::cancelRequested);
-    connect(actions[12],&QToolButton::clicked,this,&EditorBar::copyRequested);
+    connect(actions[12],&QToolButton::clicked,this,&EditorBar::pinRequested);
+    connect(actions[13],&QToolButton::clicked,this,&EditorBar::saveRequested);
+    connect(actions[14],&QToolButton::clicked,this,&EditorBar::copyRequested);
     for(auto &d:dividers) {
         d=new QFrame(this);
         d->setStyleSheet("background:#d6deeb");
@@ -185,14 +187,16 @@ void EditorBar::select(Tool value)
 void EditorBar::place(QRect box)
 {
     const QSize screen=parentWidget()->size();
-    const bool compact=screen.width()<564;
-    const bool styling=tool!=Tool::Move;
-    const int base=compact?90:50;
-    const int w=compact?296:548;
-    const int h=base+(styling?34:0);
-    for (int i=0;i<13;++i) {
-        int x=compact ? 9+(i%7)*40 : 6+i*40+(i>=9?9:0)+(i>=11?9:0);
-        actions[i]->setGeometry(x,compact && i>=7 ? 46 : 6,38,38);
+    const int count=int(actions.size());
+    const int full=count*40+28;
+    const bool compact=screen.width()<full+16;
+    const int columns=compact?qBound(1,(screen.width()-16)/40,8):count;
+    const int base=10+40*((count+columns-1)/columns);
+    const int w=compact?columns*40+16:full;
+    const int h=base+(tool!=Tool::Move?34:0);
+    for (int i=0;i<count;++i) {
+        int x=compact ? 9+(i%columns)*40 : 6+i*40+(i>=9?9:0)+(i>=11?9:0);
+        actions[i]->setGeometry(x,6+40*(i/columns),38,38);
     }
     for(int i=0;i<2;++i){
         dividers[i]->setVisible(!compact);
@@ -200,7 +204,7 @@ void EditorBar::place(QRect box)
     }
     for(auto *b:weights) b->setVisible(tool!=Tool::Text);
     for(auto *b:sizes) b->setVisible(tool==Tool::Text);
-    styles->setVisible(styling && tool!=Tool::Mosaic && tool!=Tool::Eraser);
+    styles->setVisible(tool!=Tool::Move && tool!=Tool::Mosaic && tool!=Tool::Eraser);
     maskStyles->setVisible(tool==Tool::Mosaic);
     eraseStyles->setVisible(tool==Tool::Eraser);
     for(auto *page:{styles,maskStyles,eraseStyles}) page->setGeometry(8,base,w-16,28);

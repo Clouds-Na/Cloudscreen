@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.21)
-project(C_Screen VERSION 0.5.0 LANGUAGES CXX)
+project(C_Screen VERSION 0.6.0 LANGUAGES CXX)
 find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
 add_executable(render_icons scripts/render_icons.cpp)
 target_link_libraries(render_icons PRIVATE Qt6::Svg)
 set(icons)
-foreach(name move rect ellipse line arrow mosaic text pen eraser undo redo cancel copy)
+foreach(name move rect ellipse line arrow mosaic text pen eraser undo redo cancel pin save copy)
     list(APPEND icons "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/${name}.svg")
 endforeach()
 add_custom_command(OUTPUT editor_icons.inc
@@ -12,6 +12,7 @@ add_custom_command(OUTPUT editor_icons.inc
     DEPENDS render_icons ${icons} VERBATIM)
 add_library(capture STATIC editor_icons.inc src/core/Editor.cpp src/ui/EditorBar.cpp
     src/ui/TestWindow.cpp src/ui/Overlay.cpp
+    src/ui/PinWindow.cpp src/app/PngSaver.cpp
     src/app/CaptureSession.cpp src/app/TrayController.cpp
     src/platform/WindowsEntry.cpp src/platform/Desktop.cpp)
 set_target_properties(capture PROPERTIES AUTOMOC ON)

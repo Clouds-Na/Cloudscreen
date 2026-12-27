@@ -22,9 +22,11 @@ signals:
     void historyRequested(bool redo);
     void toolChanged();
     void cancelRequested();
+    void pinRequested();
+    void saveRequested();
     void copyRequested();
 private:
-    std::array<QToolButton*,13> actions;
+    std::array<QToolButton*,15> actions;
     QWidget *styles;
     QWidget *maskStyles;
     QWidget *eraseStyles;

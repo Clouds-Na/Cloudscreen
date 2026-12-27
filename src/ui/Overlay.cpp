@@ -37,12 +37,17 @@ QRect Overlay::badge(const QRectF &box, QString *text) const
     QString label = box.isEmpty() ? (quick ? QStringLiteral("拖动框选    ·    松开复制    ·    Esc 取消")
                                           : QStringLiteral("拖动框选    ·    松开编辑    ·    Esc 取消"))
         : QString("%1 × %2 px").arg(selected.width()).arg(selected.height());
-    if (failed) label="复制失败，请按 Ctrl+C 重试";
+    if (!error.isEmpty()) label=fontMetrics().elidedText(error,Qt::ElideRight,qMax(1,width()-40));
+    else if (writing) label="正在处理图片…";
     if (text) *text = label;
     int w = fontMetrics().horizontalAdvance(label) + 32;
     int x = box.isEmpty() ? (width()-w)/2 : qBound(0, int(box.left()), qMax(0,width()-w));
     int y = box.isEmpty() ? 28 : int(box.top())-43;
     if (y < 0) y = qMin(height()-36, int(box.bottom())+8);
+    if (bar && bar->isVisible() && QRect(x,y,w,34).intersects(bar->geometry())) {
+        const int below=bar->geometry().bottom()+8;
+        y=below+34<=height()?below:qMax(0,bar->y()-42);
+    }
     return QRect(x,y,w,34);
 }
 
@@ -103,7 +108,7 @@ void Overlay::paintEvent(QPaintEvent *event)
     const auto pill = badge(box, &text);
     p.setRenderHint(QPainter::Antialiasing);
     p.setPen(Qt::NoPen);
-    p.setBrush(failed ? QColor("#b13527") : QColor(14, 28, 51, 238));
+    p.setBrush(!error.isEmpty() ? QColor("#b13527") : QColor(14, 28, 51, 238));
     p.drawRoundedRect(pill,8,8);
     p.setPen(Qt::white);
     p.drawText(pill,Qt::AlignCenter,text);
@@ -115,6 +120,8 @@ void Overlay::edit()
     bar=new EditorBar(doc.history,this);
     connect(bar,&EditorBar::cancelRequested,this,&QDialog::reject);
     connect(bar,&EditorBar::copyRequested,this,&Overlay::copyNow);
+    connect(bar,&EditorBar::saveRequested,this,[this]{submit(Output::Save);});
+    connect(bar,&EditorBar::pinRequested,this,[this]{submit(Output::Pin);});
     connect(bar,&EditorBar::toolChanged,this,[this]{finishText(true);sync();});
     connect(bar,&EditorBar::styleChanged,this,[this]{
         if (input) updateTextStyle();
@@ -128,7 +135,7 @@ void Overlay::edit()
     connect(&doc.history,&QUndoStack::indexChanged,this,&Overlay::sync);
     flip = new QShortcut(QKeySequence(Qt::Key_Tab),this);
     connect(flip,&QShortcut::activated,this,[this]{
-        if (drag==Drag::None) {
+        if (!writing && drag==Drag::None) {
             toolbarFlipped=!toolbarFlipped;
             sync();
         }
@@ -168,19 +175,32 @@ void Overlay::refreshCursor()
     else setCursor(bar->tool==Tool::Move ? Qt::ArrowCursor : Qt::CrossCursor);
 }
 
-void Overlay::copyNow()
+void Overlay::submit(Output output)
 {
     if (writing || drag!=Drag::None || doc.crop.isEmpty()) return;
     finishText(true);
     writing=true;
-    emit copyRequested();
+    error.clear();
+    if (bar) bar->setEnabled(false);
+    update();
+    if (output==Output::Save) emit saveRequested();
+    else if (output==Output::Pin) emit pinRequested();
+    else emit copyRequested();
 }
 
 void Overlay::copyFailed()
 {
+    outputFailed("复制失败，请按 Ctrl+C 重试");
+}
+
+void Overlay::outputFailed(QString message)
+{
     writing=false;
-    failed=true;
+    error=message;
     if (!bar) edit();
+    bar->setEnabled(true);
+    refreshCursor();
+    setFocus();
     update();
 }
 
@@ -288,7 +308,7 @@ void Overlay::beginText(QPoint pos,int index)
 {
     textIndex=index;
     textAnchor=pos;
-    failed=false;
+    error.clear();
     input=new QPlainTextEdit(this);
     input->setObjectName("textInput");
     input->setLineWrapMode(QPlainTextEdit::NoWrap);
@@ -339,6 +359,11 @@ bool Overlay::eventFilter(QObject *obj,QEvent *event)
 {
     if (input && obj==input && event->type()==QEvent::KeyPress) {
         auto *key=static_cast<QKeyEvent*>(event);
+        if (key->matches(QKeySequence::Save) ||
+            (key->modifiers()==Qt::ControlModifier && key->key()==Qt::Key_T)) {
+            submit(key->key()==Qt::Key_T?Output::Pin:Output::Save);
+            return true;
+        }
         if (key->key()==Qt::Key_Escape) { finishText(false); return true; }
         if ((key->key()==Qt::Key_Return || key->key()==Qt::Key_Enter)
             && key->modifiers().testFlag(Qt::ControlModifier)) {
@@ -414,7 +439,7 @@ void Overlay::mousePressEvent(QMouseEvent *e)
         }
     }
     if (drag!=Drag::None) {
-        failed=false;
+        error.clear();
         bar->hide();
         update();
     }
@@ -422,6 +447,7 @@ void Overlay::mousePressEvent(QMouseEvent *e)
 
 void Overlay::mouseMoveEvent(QMouseEvent *e)
 {
+    if (writing) return;
     if (drag!=Drag::None) { dragTo(e->position()); return; }
     if (!bar || bar->tool!=Tool::Move) return;
     auto h=handleAt(e->position());
@@ -467,6 +493,8 @@ void Overlay::keyPressEvent(QKeyEvent *e)
     else if (e->matches(QKeySequence::Redo) ||
              (e->modifiers()==Qt::ControlModifier && e->key()==Qt::Key_Y)) doc.history.redo();
     else if (e->matches(QKeySequence::Copy)) copyNow();
+    else if (e->matches(QKeySequence::Save)) submit(Output::Save);
+    else if (e->modifiers()==Qt::ControlModifier && e->key()==Qt::Key_T) submit(Output::Pin);
     else if (e->key()==Qt::Key_Space) bar->select(Tool::Move);
     else if (bar->tool==Tool::Move) {
         QPoint step;

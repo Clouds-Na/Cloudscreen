@@ -24,7 +24,7 @@ int main(int argc,char **argv)
     f.setPixelSize(18);
     p.setFont(f);
     p.setPen(QColor("#172842"));
-    p.drawText(50,80,"C_Screen    /    v0.5.0");
+    p.drawText(50,80,"C_Screen    /    v0.6.0");
     for(int i=0;i<40;i++)p.fillRect(52+i*4,110,3,20+i%4*3,QColor("#335084"));
     p.end();
     Overlay w(src);

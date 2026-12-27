@@ -13,8 +13,12 @@ public:
     QImage selection() const { return doc.render(frame); }
     QSize selectionSize() const { return doc.crop.size(); }
     void copyFailed();
+    void outputFailed(QString message);
+    QPoint selectionOrigin() const { return mapToGlobal(displayBox().topLeft().toPoint()); }
 signals:
     void copyRequested();
+    void saveRequested();
+    void pinRequested();
 private:
     enum class Drag { None, Initial, Move, Resize, Draw, TextMove };
     void edit();
@@ -22,7 +26,9 @@ private:
     void abortDrag();
     void dragTo(QPointF pos);
 
-    void copyNow();
+    enum class Output { Copy, Save, Pin };
+    void submit(Output output);
+    void copyNow() { submit(Output::Copy); }
     void beginText(QPoint pos, int index=-1);
     void finishText(bool commit);
     void updateTextStyle();
@@ -52,7 +58,7 @@ private:
     Drag drag=Drag::None;
     std::optional<Mark> preview;
     bool quick;
-    bool failed = false;
+    QString error;
     bool writing = false;
     bool toolbarFlipped = false;
 };
