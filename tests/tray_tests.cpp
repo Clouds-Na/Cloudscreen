@@ -105,7 +105,8 @@ static int desktopChecks(QApplication &app)
 
     // Occupy the shortcut under another ID. An unrelated owner's binding is never removed.
     constexpr int blocker=0x1274;
-    CHECK(RegisterHotKey(nullptr,blocker,MOD_ALT|MOD_CONTROL|MOD_NOREPEAT,'J'));
+    const bool ownBlocker=RegisterHotKey(nullptr,blocker,MOD_ALT|MOD_CONTROL|MOD_NOREPEAT,'J');
+    CHECK(ownBlocker || GetLastError()==ERROR_HOTKEY_ALREADY_REGISTERED);
     int grabs=0,writes=0;
     CaptureSession session([&](QScreen *s){++grabs;return pattern(s);},
                            [&](const QImage &image){++writes;return !image.isNull();});
@@ -124,6 +125,14 @@ static int desktopChecks(QApplication &app)
     CHECK(QTest::qWaitFor([]{return visibleOverlay()!=nullptr;},2000));
     QTest::keyClick(visibleOverlay(),Qt::Key_Escape);
     CHECK(!session.busy() && !writes);
+    if (!ownBlocker) {
+        retry->trigger();
+        CHECK(retry->isVisible());
+        controller.shutdown();
+        CHECK(!tray->isVisible());
+        fprintf(stderr,"External shortcut in use. Conflict and tray fallback passed; rebind skipped.\n");
+        return 0;
+    }
     CHECK(UnregisterHotKey(nullptr,blocker));
     retry->trigger();
     CHECK(!retry->isVisible());
@@ -139,6 +148,8 @@ static int desktopChecks(QApplication &app)
     auto *view=visibleOverlay();
     QTest::mousePress(view,Qt::LeftButton,{},QPoint(40,50));
     QTest::mouseRelease(view,Qt::LeftButton,{},QPoint(140,120));
+    CHECK(session.busy() && writes==0 && visibleOverlay()==view);
+    QTest::keyClick(view,Qt::Key_C,Qt::ControlModifier);
     CHECK(!session.busy() && writes==1 && !visibleOverlay());
     for(auto *w:QApplication::topLevelWidgets()) CHECK(!w->isVisible());
     puts("Hotkey message dispatch, reentry guard and silent return passed");

@@ -8,15 +8,17 @@ CaptureSession::CaptureSession(std::function<QImage(QScreen*)> grab,
     : capture(std::move(grab)), copy(std::move(write))
 {
     timer.setSingleShot(true);
+    timer.setTimerType(Qt::PreciseTimer);
     connect(&timer, &QTimer::timeout, this, &CaptureSession::takeSnapshot);
 }
 
 CaptureSession::~CaptureSession() { stop(); }
 
-void CaptureSession::start(int delayMs)
+void CaptureSession::start(int delayMs, bool quick)
 {
     if (active) return;
     active = true;
+    quickCopy = quick;
     timer.start(delayMs);
 }
 
@@ -38,11 +40,19 @@ void CaptureSession::takeSnapshot()
         finish("无法采集主屏，请检查显示器后重试。", true);
         return;
     }
-    overlay = new Overlay(std::move(frame));
+    overlay = new Overlay(std::move(frame),quickCopy);
     overlay->setScreen(screen);
     overlay->setGeometry(screen->geometry());
     connect(screen, &QScreen::geometryChanged, overlay, &QDialog::reject);
     connect(screen, &QObject::destroyed, overlay, &QDialog::reject);
+    connect(overlay, &Overlay::copyRequested, this, [this]{
+        auto image=overlay->selection();
+        if (image.isNull() || !copy(image)) {
+            if (overlay) overlay->copyFailed();
+            return;
+        }
+        if (overlay) overlay->accept();
+    });
     connect(overlay, &QDialog::finished, this, [this](int result) {
         auto *view = overlay.data();
         overlay.clear();
@@ -51,13 +61,9 @@ void CaptureSession::takeSnapshot()
             finish("已取消，剪贴板未更改。");
             return;
         }
-        const auto image = view->selection();
-        if (image.isNull() || !copy(image)) {
-            finish("复制失败，请检查剪贴板后重试。", true);
-            return;
-        }
+        const auto size = view->selectionSize();
         finish(QString("已复制 %1 × %2 像素，可按 Ctrl+V 粘贴。")
-               .arg(image.width()).arg(image.height()));
+               .arg(size.width()).arg(size.height()));
     });
     overlay->showFullScreen();
     overlay->raise();

@@ -2,6 +2,7 @@
 #include "app/TrayController.h"
 #include "ui/TestWindow.h"
 #include "ui/Overlay.h"
+#include "ui/EditorBar.h"
 #include "core/Selection.h"
 #include <QApplication>
 #include <QClipboard>
@@ -78,6 +79,10 @@ static int exercise(bool native)
         return activeOverlay();
     };
     if (native) {
+        QWidget marker(&backdrop);
+        marker.setGeometry(60,60,96,96);
+        marker.setStyleSheet("background:#f24532");
+        marker.show();
         QTest::qWait(400);
         Overlay *w=begin();
         CHECK(w && QTest::qWaitForWindowExposed(w));
@@ -87,11 +92,18 @@ static int exercise(bool native)
         QTest::mousePress(w,Qt::LeftButton,{},QPoint(20,20));
         QTest::mouseMove(w,w->rect().bottomRight()-QPoint(20,20));
         QTest::mouseRelease(w,Qt::LeftButton,{},w->rect().bottomRight()-QPoint(20,20));
+        CHECK(w->isVisible() && w->findChild<EditorBar*>() && output.isNull());
+        QTest::keyClick(w,Qt::Key_C,Qt::ControlModifier);
         CHECK(!output.isNull() && launcher.isVisible());
+        // A top-left marker catches bottom-up scanlines and swapped channels.
+        auto ratio=screen->devicePixelRatio();
+        CHECK(output.pixelColor(qRound(80*ratio),qRound(80*ratio))==QColor("#f24532"));
         QRect mismatch;
         for(int y=0;y<output.height();y+=8)
-            for(int x=0;x<output.width();x+=8)
+            for(int x=0;x<output.width();x+=8) {
+                if (x<150*ratio && y<150*ratio) continue;
                 if(output.pixelColor(x,y)!=QColor("#2378cc")) mismatch |= QRect(x,y,1,1);
+            }
         if (!mismatch.isEmpty())
             fprintf(stderr,"Unexpected pixels inside %d,%d %dx%d\n",mismatch.x(),mismatch.y(),mismatch.width(),mismatch.height());
         CHECK(mismatch.isEmpty());
@@ -133,11 +145,16 @@ static int exercise(bool native)
         QTest::mouseMove(w,b);
         auto painted=w->grab().toImage();
         CHECK(painted.pixelColor(10,10).blue()<150);
-        CHECK(painted.pixelColor(120,120).blue()==180+i);
+        // QWidget::grab returns physical pixels, mouse positions are logical.
+        CHECK(painted.pixelColor(QPoint(120,120)*painted.devicePixelRatio()).blue()==180+i);
         QTest::mouseRelease(w,Qt::LeftButton,{},b);
-        CHECK(!activeOverlay() && launcher.isVisible());
+        CHECK(activeOverlay()==w && !launcher.isVisible() && w->findChild<EditorBar*>());
+        QTest::keyClick(w,Qt::Key_C,Qt::ControlModifier);
         if(failWrite) {
-            CHECK(launcher.status.text().contains("复制失败") && clip->text()=="unchanged");
+            CHECK(w->isVisible() && session.busy() && clip->text()=="unchanged");
+            failWrite=false;
+            QTest::mouseClick(w->findChild<QToolButton*>("copy"),Qt::LeftButton);
+            CHECK(clip->image()==output && !output.isNull());
         } else {
             auto expected=source.copy(int(40*scale),int(60*scale),int(200*scale),int(120*scale));
             CHECK(clip->image()==expected);
@@ -151,6 +168,7 @@ static int exercise(bool native)
             CHECK(data.value<QImage>()==expected);
             CHECK(launcher.status.text().contains("已复制"));
         }
+        CHECK(!activeOverlay() && launcher.isVisible());
     }
     CHECK(grabs==16);
     return 0;

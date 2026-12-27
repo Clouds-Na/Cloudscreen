@@ -1,16 +1,26 @@
 cmake_minimum_required(VERSION 3.21)
-project(C_Screen VERSION 0.2.0 LANGUAGES CXX)
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
-add_library(capture STATIC src/ui/TestWindow.cpp src/ui/Overlay.cpp
+project(C_Screen VERSION 0.4.0 LANGUAGES CXX)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
+add_executable(render_icons scripts/render_icons.cpp)
+target_link_libraries(render_icons PRIVATE Qt6::Svg)
+set(icons)
+foreach(name move rect ellipse line arrow undo redo cancel copy)
+    list(APPEND icons "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/${name}.svg")
+endforeach()
+add_custom_command(OUTPUT editor_icons.inc
+    COMMAND render_icons editor_icons.inc ${icons}
+    DEPENDS render_icons ${icons} VERBATIM)
+add_library(capture STATIC editor_icons.inc src/core/Editor.cpp src/ui/EditorBar.cpp
+    src/ui/TestWindow.cpp src/ui/Overlay.cpp
     src/app/CaptureSession.cpp src/app/TrayController.cpp
     src/platform/WindowsEntry.cpp src/platform/Desktop.cpp)
 set_target_properties(capture PROPERTIES AUTOMOC ON)
 target_compile_features(capture PUBLIC cxx_std_17)
 target_link_libraries(capture PUBLIC Qt6::Widgets)
 if(WIN32)
-    target_link_libraries(capture PRIVATE dwmapi)
+    target_link_libraries(capture PRIVATE dwmapi gdi32)
 endif()
-target_include_directories(capture PUBLIC src)
+target_include_directories(capture PUBLIC src PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 qt_add_executable(C_Screen WIN32 src/main.cpp)
 target_link_libraries(C_Screen PRIVATE capture)
 

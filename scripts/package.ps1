@@ -1,5 +1,5 @@
 # Run scripts/run.cmd test first. Supply the original Qt Base tar.xz in build/release-input.
-param([string]$OutputDirectory = 'build/release-0.2.0')
+param([string]$OutputDirectory = 'build/release-0.4.0')
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 $qt = if ($env:QT_ROOT) { $env:QT_ROOT } else { 'D:\Tool\Qt\6.12.1\mingw_64' }

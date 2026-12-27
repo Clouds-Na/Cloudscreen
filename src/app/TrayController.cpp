@@ -35,9 +35,11 @@ TrayController::TrayController(CaptureSession &s) : session(s)
 {
     tray.setParent(this);
     tray.setIcon(trayIcon());
-    fallback.setWindowIcon(tray.icon());
     tray.setContextMenu(&menu);
     captureAction = menu.addAction("截图");
+    auto *quick = menu.addAction("快速截图 · 松手复制");
+    quick->setObjectName("quick");
+    connect(quick,&QAction::triggered,this,[this]{request(true,true);});
     retryAction = menu.addAction("重新注册 Ctrl+Alt+J");
     menu.addSeparator();
     auto *quit = menu.addAction("退出 C_Screen");
@@ -51,15 +53,14 @@ TrayController::TrayController(CaptureSession &s) : session(s)
         if (reason == QSystemTrayIcon::Trigger) request(true);
     });
     connect(&hotkey, &GlobalHotkey::requested, this, [this]{ request(false); });
-    connect(&fallback.startButton, &QPushButton::clicked, this, [this]{ request(false); });
     connect(&session, &CaptureSession::completed, this, [this](const QString &text, bool error) {
         if (stopped) return;
-        if (!usingTray) {
-            fallback.status.setStyleSheet(error ? "color:#b13527;" : "");
-            fallback.status.setText(text);
-            fallback.show();
-            fallback.raise();
-            fallback.activateWindow();
+        if (fallback) {
+            fallback->status.setStyleSheet(error ? "color:#b13527;" : "");
+            fallback->status.setText(text);
+            fallback->show();
+            fallback->raise();
+            fallback->activateWindow();
         } else if (error) notify(text, true);
     });
     connect(qApp, &QCoreApplication::aboutToQuit, this, &TrayController::shutdown);
@@ -72,8 +73,11 @@ void TrayController::start(bool trayAvailable)
     usingTray = trayAvailable;
     qApp->setQuitOnLastWindowClosed(!usingTray);
     if (!usingTray) {
-        fallback.status.setText("系统托盘不可用，请使用窗口截图。");
-        fallback.show();
+        fallback = std::make_unique<TestWindow>();
+        fallback->setWindowIcon(tray.icon());
+        connect(&fallback->startButton, &QPushButton::clicked, this, [this]{ request(false); });
+        fallback->status.setText("系统托盘不可用，请使用窗口截图。");
+        fallback->show();
         return;
     }
     tray.show();
@@ -83,20 +87,19 @@ void TrayController::start(bool trayAvailable)
 void TrayController::updateHotkey()
 {
     const bool ok = hotkey.bind();
-    captureAction->setText(ok ? "截图\tCtrl+Alt+J" : "截图");
+    captureAction->setText(ok ? "截图并编辑\tCtrl+Alt+J" : "截图并编辑");
     retryAction->setVisible(!ok);
     tray.setToolTip("C_Screen · " + hotkey.description() + "\n左键截图 · 右键菜单");
     if (!ok) notify(hotkey.description() + "。可左键点击图标截图，或右键重新注册。", true);
 }
 
-void TrayController::request(bool fromTray)
+void TrayController::request(bool fromTray, bool quick)
 {
     if (stopped || session.busy()) return;
-    const bool waitForUi = fromTray || menu.isVisible() || !usingTray;
+    const bool closeMenu = fromTray || menu.isVisible();
     if (menu.isVisible()) menu.hide();
-    if (!usingTray) Desktop::hideLauncher(fallback);
-    // The hotkey path has no launcher to hide, so capture on the next event loop turn.
-    session.start(waitForUi ? 160 : 0);
+    if (fallback) Desktop::hideLauncher(*fallback);
+    session.start(fallback ? 160 : (closeMenu ? CaptureSession::MenuDelayMs : 0),quick);
 }
 
 void TrayController::notify(const QString &text, bool warning)
@@ -110,15 +113,15 @@ void TrayController::remind()
     if (stopped || session.busy()) return;
     if (usingTray) notify("已在后台运行。左键截图，右键退出。\n" + hotkey.description(), false);
     else {
-        fallback.showNormal();
-        fallback.raise();
-        fallback.activateWindow();
+        fallback->showNormal();
+        fallback->raise();
+        fallback->activateWindow();
     }
 }
 
 bool TrayController::ready() const
 {
-    return usingTray ? tray.isVisible() && !tray.icon().isNull() : fallback.isVisible();
+    return usingTray ? tray.isVisible() && !tray.icon().isNull() : fallback && fallback->isVisible();
 }
 
 void TrayController::shutdown()
@@ -129,5 +132,5 @@ void TrayController::shutdown()
     session.stop();
     menu.hide();
     tray.hide();
-    fallback.hide();
+    if (fallback) fallback->hide();
 }

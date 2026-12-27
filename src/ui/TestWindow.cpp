@@ -37,7 +37,7 @@ TestWindow::TestWindow()
     layout->addLayout(row);
     layout->addSpacing(8);
     addLabel("title", "主屏区域截图");
-    addLabel("detail", "拖动框选，松开鼠标自动复制。按 Esc 或右键取消。");
+    addLabel("detail", "拖动框选后可标注，按 Ctrl+C 复制，Esc 取消。");
     status.setObjectName("status");
     status.setWordWrap(true);
     layout->addWidget(&status);

@@ -4,6 +4,7 @@
 #include "CaptureSession.h"
 #include <QMenu>
 #include <QSystemTrayIcon>
+#include <memory>
 
 class TrayController final : public QObject {
 public:
@@ -14,14 +15,14 @@ public:
     void shutdown();
     bool ready() const;
 private:
-    void request(bool fromTray);
+    void request(bool fromTray, bool quick = false);
     void updateHotkey();
     void notify(const QString &text, bool warning);
     CaptureSession &session;
     GlobalHotkey hotkey;
     QMenu menu;
     QSystemTrayIcon tray;
-    TestWindow fallback;
+    std::unique_ptr<TestWindow> fallback;
     QAction *captureAction;
     QAction *retryAction;
     bool usingTray = false;
