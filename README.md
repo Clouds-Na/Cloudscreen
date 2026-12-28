@@ -1,23 +1,55 @@
-# C_Screen
+<p align="center"><img src="resources/C_Screen.svg" width="84" alt="裁云"></p>
+<h1 align="center">Cloudscreen</h1>
+<p align="center">框选截图，写下说明，钉在桌面上继续编辑。</p>
+<p align="center"><strong>Windows x64 · Qt 6 · MIT</strong></p>
+<p align="center">
+  <a href="https://github.com/Clouds-Na/Cloudscreen/releases/latest/download/Cloudscreen-Setup-x64.exe"><b>下载中文安装版</b></a>　·　
+  <a href="https://github.com/Clouds-Na/Cloudscreen/releases/latest/download/Cloudscreen-Windows-x64.zip">便携版 ZIP</a>　·　
+  <a href="https://github.com/Clouds-Na/Cloudscreen/releases">版本记录</a>　·　
+  <a href="https://github.com/Clouds-Na/Cloudscreen/issues">反馈问题</a>
+</p>
 
-<img src="resources/C_Screen.svg" width="80" alt="裁云" />
+![Cloudscreen 框选示例图表，使用两个编号气泡说明访问峰值和回落](docs/capture.png)
 
-Windows 主屏区域截图工具。框选一段报错，用矩形圈出重点、用箭头指出位置，再复制到聊天框或文档。
+## 第一次截图
 
-**[下载 Windows x64 安装版](https://github.com/Clouds-Na/C_Screen/releases/latest/download/C_Screen-Setup-x64.exe)** · [便携版 ZIP](https://github.com/Clouds-Na/C_Screen/releases/latest/download/C_Screen-Windows-x64.zip) · [版本记录](https://github.com/Clouds-Na/C_Screen/releases) · [反馈问题](https://github.com/Clouds-Na/C_Screen/issues)
+**Ctrl+Alt+A** 框选主屏，松开鼠标即可标注。按 **Ctrl+C** 复制，或用 **Ctrl+T** 把图片钉在桌面上。
 
-## 使用方法
-
-**v1.0.0** 启用「裁云」图标，支持截图标注、悬浮贴图和个性化设置。升级前请先从系统托盘退出旧版。
+Cloudscreen 原名 C_Screen。升级前请从托盘退出旧版，安装时沿用原目录。已有快捷键会保留，想切换到新默认组合，可在设置的「快捷键」页修改「默认截图」。
 
 1. 两种版本任选一种，均无需安装 Qt。
-   - **安装版**运行 `C_Screen-Setup-x64.exe`，按中文向导选择当前用户的安装目录、开始菜单、桌面快捷方式和登录自启。若便携版已开自启，先在旧版关闭自启。升级请沿用原目录。
-   - **便携版**将 ZIP 完整解压到单独的可写目录，保留 DLL 和 `platforms` 等子目录，双击 `C_Screen.exe`。
-2. 程序常驻系统托盘，默认不打开窗口。按 **Ctrl + Alt + J** 或左键点击深蓝色云朵图标，主屏画面随即冻结。
+   - **安装版**运行 `Cloudscreen-Setup-x64.exe`，按中文向导选择当前用户的安装目录、开始菜单、桌面快捷方式和登录自启。若便携版已开自启，先在旧版关闭自启。升级请沿用原目录。
+   - **便携版**将 ZIP 完整解压到单独的可写目录，保留 DLL 和 `platforms` 等子目录，双击 `Cloudscreen.exe`。
+2. 程序常驻系统托盘，默认不打开窗口。按 **Ctrl + Alt + A** 或左键点击云朵图标，主屏画面随即冻结。
 3. 按住鼠标左键拖动，松开后出现图标工具栏。点击蓝色双页图标或按 **Ctrl + C** 直接复制，也可以先标注。
 4. 切换到支持图片的应用，按 **Ctrl + V** 粘贴。需要松手即复制时，从托盘右键菜单选择 **快速截图**。
 
-### 个性化设置
+## 从标注到再编辑
+
+用 **N** 连续编号，或按 **Shift+N** 点击目标位置并写下说明。按 **Ctrl+Enter** 确认，**Esc** 放弃当前输入。按空格回到选择工具，拖动气泡调整位置，拖动编号整体移动，双击气泡改字。
+
+按 **Ctrl+T** 把选区钉在桌面上。想补一条说明时，右键贴图选择「再编辑」或按 **Ctrl+E**。点绿色对勾或按 **Enter** 更新贴图，按 **Esc** 放弃本轮修改。再编辑中按 **Ctrl+C** 或 **Ctrl+S** 可直接输出当前草稿，不结束编辑。
+
+| 你想做的事 | 操作 |
+| --- | --- |
+| 保留原图，再做一个版本 | 再编辑时按 Ctrl+Shift+T，新建独立贴图 |
+| 多选、复制或删除标注 | Ctrl 点选或拖框，Ctrl+D 复制，Delete 删除 |
+| 调整叠放顺序 | Ctrl+[ 置底，Ctrl+] 置顶 |
+| 重新裁剪 | 再编辑时按 C，调整边界。确认后裁外内容不再保留 |
+| 对齐线条和形状 | 绘制时按住 Shift，约束角度或画正圆、正方形 |
+| 核对细节 | M 切换放大镜，按住 H 暂时隐藏普通标注并保留遮盖 |
+
+> 贴图在本次运行中保留可编辑的底图和历史，遮盖仍能撤销。分享敏感信息前请用实心遮盖并检查导出效果。复制和 PNG 只输出合成后的像素，从剪贴板重新贴入时无法拆回原有标注。
+
+## 个性化设置
+
+| 常规设置 | 贴图设置 |
+| :---: | :---: |
+| ![常规设置和两种截图方式](docs/settings.png) | ![贴图设置中开启可选的鼠标穿透](docs/pins.png) |
+
+**线宽模式**　默认按原图像素绘制。选择「固定屏幕线宽」后，贴图放大两倍再落笔，新增线条在原图上约为之前的一半粗。已有线条保持不变。
+
+**鼠标穿透**　默认关闭。需要对照下层窗口时，先在贴图设置开启入口，再右键单张贴图启用。默认保留右键菜单，右键即可取消。若希望右键也穿透，可关闭该选项，随后在托盘菜单恢复全部贴图。
 
 右键托盘图标进入 **设置**。修改自动保存，下次截图时生效。
 
@@ -26,8 +58,8 @@ Windows 主屏区域截图工具。框选一段报错，用矩形圈出重点、
 | 常规设置 | 默认截图模式、托盘左键行为、登录 Windows 时启动 |
 | 快捷键 | 默认截图、截图并编辑、快速截图、从剪贴板贴图（默认 Ctrl+Alt+K）、隐藏或显示全部贴图 |
 | 截图设置 | 选区尺寸和遮罩透明度。向下滚动可启用鼠标指针、隐藏贴图、自动选窗、辅助线和像素放大镜 |
-| 标注设置 | 记住工具及样式、默认颜色和马赛克强度 |
-| 贴图设置 | 不透明度、滚轮缩放步长、双击还原尺寸或复制 |
+| 标注设置 | 线宽模式、记住工具及样式、默认颜色和马赛克强度 |
+| 贴图设置 | 不透明度、滚轮缩放步长、双击行为、鼠标穿透与右键恢复 |
 | 文件存储 | 默认目录、记住上次目录、复制截图后自动保存、手动保存后同时复制 |
 | 关于 | 版本、项目主页和问题反馈 |
 
@@ -55,7 +87,7 @@ Windows 主屏区域截图工具。框选一段报错，用矩形圈出重点、
 
 ### 使用贴图
 
-左键拖动，滚轮围绕指针缩放，双击恢复原尺寸。超大图片的显示宽高最多为屏幕对应尺寸的两倍。右键可复制、另存 PNG 或关闭。点选贴图后也可按 Ctrl+C、Ctrl+S 或 Esc。复制和保存始终使用原尺寸图片。
+左键拖动，滚轮围绕指针缩放，双击恢复原尺寸。超大图片的显示宽高最多为屏幕对应尺寸的两倍。右键可再编辑、复制、另存 PNG 或关闭。点选贴图后也可按 Ctrl+C、Ctrl+S 或 Esc。复制和保存始终使用原尺寸图片。
 
 可同时保留多张贴图。再次截图默认包含可见贴图。打开「截图时隐藏已有贴图」后，截图结束会恢复原来可见的贴图。退出程序会关闭全部贴图，需要保留的内容请先另存。
 
@@ -69,12 +101,12 @@ Windows 主屏区域截图工具。框选一段报错，用矩形圈出重点、
 | --- | --- |
 | 主屏矩形框选、反向拖动、尺寸提示 | 副屏和跨屏框选 |
 | 图形、文字、画笔、橡皮擦、马赛克、实心遮盖、撤销重做 | 高斯模糊和 OCR |
-| PNG 另存与自动保存、选区贴图、剪贴板图片贴图 | 贴图再编辑与重启恢复 |
+| PNG 另存与自动保存、剪贴板贴图、贴图再编辑 | 重启后恢复贴图 |
 | 托盘常驻、自定义快捷键、开机自启、自动选窗 | 窗口内部控件识别 |
 
 程序只在本机处理截图，不上传图片。自动保存默认关闭，开启后快速截图或编辑复制成功时会在默认目录保存 PNG。复制成功会替换系统剪贴板的当前内容。Windows 剪贴板历史和同步取决于系统设置。
 
-安装版和便携版均未做代码签名。可用 PowerShell 运行 `Get-FileHash .\C_Screen-Setup-x64.exe -Algorithm SHA256`，对照同一 Release 的 `SHA256SUMS.txt`。验证便携版时换成 ZIP 文件名。
+安装版和便携版均未做代码签名。可用 PowerShell 运行 `Get-FileHash .\Cloudscreen-Setup-x64.exe -Algorithm SHA256`，对照同一 Release 的 `SHA256SUMS.txt`。验证便携版时换成 ZIP 文件名。
 
 移除前先从托盘退出。安装版可在 Windows「已安装的应用」中卸载，默认保留设置。便携版请先关闭开机自启，再退出并删除解压目录。两版默认共用 `%APPDATA%\C_Screen\settings.json`，若程序目录已有 `settings.json` 则优先使用它。
 
@@ -116,10 +148,10 @@ $env:QT_QPA_PLATFORM = 'offscreen'
 | --- | --- |
 | [src/app](src/app) | 托盘交互、截图会话、PNG 后台写入与资源清理 |
 | [src/ui](src/ui) | 备用窗口、全屏选区、标注工具栏与悬浮贴图 |
-| [src/core](src/core) | 将逻辑坐标映射到原图像素 |
+| [src/core](src/core) | 选区映射、标注合成、对象历史与贴图文档 |
 | [src/platform](src/platform) | 单实例、全局热键、主屏采集与剪贴板写入 |
 | [tests](tests) | CTest 与 Qt Test 测试 |
 
 ## 许可
 
-C_Screen 自有代码采用 [MIT](LICENSE)。便携版动态链接的 Qt 及编译器运行库按各自许可证分发，详见 [第三方说明](THIRD_PARTY.md)。
+Cloudscreen 自有代码采用 [MIT](LICENSE)。便携版动态链接的 Qt 及编译器运行库按各自许可证分发，详见 [第三方说明](THIRD_PARTY.md)。

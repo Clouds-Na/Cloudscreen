@@ -34,7 +34,7 @@ LoginStart::State LoginStart::state(QString *raw) const
     if(value.isEmpty())return Off;
     if(value.compare(command(),Qt::CaseInsensitive)==0)return Current;
     if(value.count('"')==2 && value.startsWith('"') &&
-       value.endsWith("\\C_Screen.exe\" --autostart",Qt::CaseInsensitive))
+       (value.endsWith("\\C_Screen.exe\" --autostart",Qt::CaseInsensitive) || value.endsWith("\\Cloudscreen.exe\" --autostart",Qt::CaseInsensitive)))
         return Moved;
     return Foreign;
 }

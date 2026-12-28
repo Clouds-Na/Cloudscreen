@@ -7,9 +7,14 @@
 class EditorBar final : public QFrame {
     Q_OBJECT
 public:
-    EditorBar(QUndoStack &history,QWidget *parent);
-    void place(QRect box);
+    EditorBar(QUndoStack &history,QWidget *parent,bool reedit=false);
+    static QIcon editIcon();
+    void place(QRect box,bool flipped=false);
     void select(Tool value);
+    void selectionStyle(const Mark *mark);
+    void setLensing(bool on);
+    enum Operation { Duplicate, Delete, Clear, Front, Back, Crop, Fork, Loupe, Number, Callout };
+    bool cropMode=false;
     void textStyle(QColor ink,int size);
     void restoreStyle(QColor ink,int width,int size);
     void restoreTools(QString last,int block,QColor defaultInk);
@@ -22,15 +27,20 @@ public:
 signals:
     void toolPicked(QString name);
     void styleChanged();
+    void command(Operation op);
+    void restyle(QColor color,int width,int size);
     void preferenceChanged(QColor color,int width,int size);
     void historyRequested(bool redo);
     void toolChanged();
     void cancelRequested();
     void pinRequested();
+    void doneRequested();
     void saveRequested();
     void copyRequested();
 private:
-    std::array<QToolButton*,15> actions;
+    std::array<QToolButton*,16> actions;
+    bool objectStyle=false, textStyleMode=false;
+    QAction *lensAction=nullptr;
     QWidget *styles;
     QWidget *maskStyles;
     QWidget *eraseStyles;
@@ -40,5 +50,6 @@ private:
     QToolButton *custom=nullptr;
     QList<QToolButton*> blocks;
     QFrame *dividers[2];
+    void paintEvent(QPaintEvent *e) override;
     void mousePressEvent(QMouseEvent *e) override;
 };

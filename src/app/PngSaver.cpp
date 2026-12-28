@@ -21,7 +21,7 @@ QString PngSaver::writeNew(const QString &directory,const QString &base,const QI
     if(directory.isEmpty() || !QDir::isAbsolutePath(directory) || !QFileInfo(directory).isDir())
         return "默认保存目录不可用，请检查文件存储设置。";
     QDir folder(directory);
-    QTemporaryFile file(folder.filePath(".C_Screen-XXXXXX"));
+    QTemporaryFile file(folder.filePath(".Cloudscreen-XXXXXX"));
     if(!file.open())return file.errorString();
     if(!image.save(&file,"PNG") || !file.flush())return "无法写入 PNG，请检查磁盘空间。";
     file.close();
@@ -46,7 +46,7 @@ void PngSaver::queueAutoSave(const QImage &image)
         return;
     }
     const auto dir=settings->defaultDirectory();
-    const auto base=QDateTime::currentDateTime().toString("'C_Screen_'yyyyMMdd_HHmmss_zzz");
+    const auto base=QDateTime::currentDateTime().toString("'Cloudscreen_'yyyyMMdd_HHmmss_zzz");
     queuedBytes+=bytes;
     ++queuedImages;
     pool.start([this,image,bytes,dir,base]{
@@ -67,7 +67,7 @@ void PngSaver::choose(QWidget *owner, QImage image, Callback done)
     }
     if (settings) folder=settings->initialDirectory();
     else if (folder.isEmpty()) folder=QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
-    const auto name=QDateTime::currentDateTime().toString("'C_Screen_'yyyyMMdd_HHmmss'.png'");
+    const auto name=QDateTime::currentDateTime().toString("'Cloudscreen_'yyyyMMdd_HHmmss'.png'");
     auto *dialog=new QFileDialog(owner,"另存为 PNG",QDir(folder).filePath(name),"PNG 图片 (*.png)");
     dialog->setAcceptMode(QFileDialog::AcceptSave);
     dialog->setDefaultSuffix("png");

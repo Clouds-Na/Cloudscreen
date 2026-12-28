@@ -10,6 +10,7 @@
 #include <QGuiApplication>
 #include <QInputMethod>
 #include <QPaintEvent>
+#include <QToolTip>
 
 Overlay::Overlay(QImage image, bool quick)
     : QDialog(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint),
@@ -21,7 +22,7 @@ Overlay::Overlay(QImage image, bool quick)
     QFont labelFont("Microsoft YaHei UI");
     labelFont.setPixelSize(14);
     setFont(labelFont);
-    setWindowTitle("C_Screen · 框选");
+    setWindowTitle("Cloudscreen · 框选");
 }
 
 void Overlay::setAssist(bool lines,bool zoom,bool copy,QList<QRect> bounds)
@@ -105,8 +106,19 @@ void Overlay::drawAssist(QPainter &p) const
             p.fillRect(box,QColor("#162234"));
             p.setRenderHint(QPainter::SmoothPixmapTransform,false);
             const auto origin=box.topLeft()+QPoint(2,2);
-            p.drawImage(QRect(origin+(source.topLeft()-area.topLeft())*10,
-                              source.size()*10),frame,source);
+            const QRect dest(origin+(source.topLeft()-area.topLeft())*10,source.size()*10);
+            if(!bar)p.drawImage(dest,frame,source);
+            else {
+                // Never sample an unmasked desktop under an annotation.
+                auto sampleImage=frame.copy(source);
+                if(!doc.marks.isEmpty() || preview){
+                    auto ink=doc.layer(source,preview?&*preview:nullptr,textIndex,peek);
+                    if(ink.isNull()){p.restore();return;}
+                    QPainter merge(&sampleImage);
+                    merge.drawImage(0,0,ink);
+                }
+                p.drawImage(dest,sampleImage);
+            }
             p.setPen(QColor(0,0,0,55));
             for(int i=1;i<11;++i) {
                 p.drawLine(origin+QPoint(10*i,0),origin+QPoint(10*i,109));
@@ -174,15 +186,16 @@ static QPointF grip(QRectF box, int x, int y)
 void Overlay::paintEvent(QPaintEvent *event)
 {
     QPainter p(this);
+    if(reedit) p.fillRect(rect(),Qt::white);
     p.drawImage(rect(), frame);
     const auto box = displayBox();
     if (bar && (!doc.marks.isEmpty() || preview)) {
         p.save();
-        p.setClipRect(box);
+        if(!reedit)p.setClipRect(box);
         p.scale(qreal(width())/frame.width(),qreal(height())/frame.height());
         const QRect area=p.worldTransform().inverted().mapRect(QRectF(event->rect()))
-                         .toAlignedRect().adjusted(-2,-2,2,2).intersected(selected);
-        auto ink=doc.layer(area,preview ? &*preview : nullptr,textIndex);
+                         .toAlignedRect().adjusted(-2,-2,2,2).intersected(reedit?frame.rect():selected);
+        auto ink=doc.layer(area,preview ? &*preview : nullptr,textIndex,peek);
         if (!ink.isNull()) p.drawImage(area.topLeft(),ink);
         else if (!area.isEmpty()) p.fillRect(area,QColor("#172234"));
         p.restore();
@@ -194,7 +207,7 @@ void Overlay::paintEvent(QPaintEvent *event)
     if (!box.isEmpty()) {
         p.setPen(QPen(QColor("#3184ff"), 2));
         p.drawRect(box);
-        if (bar && bar->tool==Tool::Move) {
+        if (bar && (!reedit || bar->cropMode) && picked.isEmpty() && bar->tool==Tool::Move) {
             p.setRenderHint(QPainter::Antialiasing);
             p.setBrush(QColor("#3184ff"));
             p.setPen(QPen(Qt::white,1.5));
@@ -202,6 +215,9 @@ void Overlay::paintEvent(QPaintEvent *event)
                 if (x || y) p.drawEllipse(grip(box,x,y),5,5);
         }
     }
+    drawObjects(p);
+    if(bar && magnifier && !input && displayBox().contains(pointer))drawAssist(p);
+    if(reedit && !bar->cropMode)return;
     if (!bar && (guides || magnifier)) drawAssist(p);
     QString text;
     const auto pill = badge(box, &text);
@@ -214,16 +230,32 @@ void Overlay::paintEvent(QPaintEvent *event)
     p.drawText(pill,Qt::AlignCenter,text);
 }
 
+void Overlay::beginReedit(const PinDocument &pin)
+{
+    reedit=true;
+    doubleCopy=false;
+    setWindowTitle("Cloudscreen · 贴图再编辑");
+    doc.restore(pin);
+    doc.enablePreviewCache();
+    selected=doc.crop;
+    edit();
+}
+
 void Overlay::edit()
 {
     doc.crop=selected;
-    bar=new EditorBar(doc.history,this);
+    bar=new EditorBar(doc.history,this,reedit);
+    magnifier=false;
+    guides=false;
+    bindOperations();
     emit editorReady(bar);
     connect(bar,&EditorBar::cancelRequested,this,&QDialog::reject);
     connect(bar,&EditorBar::copyRequested,this,&Overlay::copyNow);
     connect(bar,&EditorBar::saveRequested,this,[this]{submit(Output::Save);});
     connect(bar,&EditorBar::pinRequested,this,[this]{submit(Output::Pin);});
-    connect(bar,&EditorBar::toolChanged,this,[this]{finishText(true);sync();});
+    connect(bar,&EditorBar::doneRequested,this,[this]{submit(Output::Done);});
+    if(reedit) connect(this,&QDialog::finished,bar,&QWidget::hide);
+    connect(bar,&EditorBar::toolChanged,this,[this]{finishText(true);selectObjects({});sync();});
     connect(bar,&EditorBar::styleChanged,this,[this]{
         if (input) updateTextStyle();
         refreshCursor();
@@ -248,11 +280,8 @@ void Overlay::edit()
 void Overlay::sync()
 {
     selected=doc.crop;
-    bar->place(displayBox().toAlignedRect());
-    if (toolbarFlipped) {
-        const int y = bar->geometry().center().y() < height()/2 ? height()-bar->height()-10 : 10;
-        bar->move(bar->x(),qMax(0,y));
-    }
+    if(!picked.isEmpty())selectObjects(picked);
+    bar->place(displayBox().toAlignedRect(),toolbarFlipped);
     bar->show();
     refreshCursor();
     update();
@@ -279,14 +308,26 @@ void Overlay::refreshCursor()
 void Overlay::submit(Output output)
 {
     if (writing || drag!=Drag::None || doc.crop.isEmpty()) return;
+
     finishText(true);
     writing=true;
     error.clear();
     if (bar) bar->setEnabled(false);
     update();
-    if (output==Output::Save) emit saveRequested();
+    if (output==Output::Done) emit doneRequested();
+    else if (output==Output::Save) emit saveRequested();
     else if (output==Output::Pin) emit pinRequested();
     else emit copyRequested();
+}
+
+void Overlay::resumeEditing(QString message)
+{
+    writing=false;
+    bar->setEnabled(true);
+    refreshCursor();
+    activateWindow();
+    setFocus();
+    if(!message.isEmpty()) QToolTip::showText(mapToGlobal(rect().center()),message,this);
 }
 
 void Overlay::copyFailed()
@@ -307,7 +348,12 @@ void Overlay::outputFailed(QString message)
 
 QPoint Overlay::pixel(QPointF pos) const
 {
-    return {qRound(pos.x()*frame.width()/width()),qRound(pos.y()*frame.height()/height())};
+    QPoint point(qRound(pos.x()*frame.width()/width()),qRound(pos.y()*frame.height()/height()));
+    if(reedit) {
+        point.setX(qBound(0,point.x(),frame.width()-1));
+        point.setY(qBound(0,point.y(),frame.height()-1));
+    }
+    return point;
 }
 
 QPoint Overlay::handleAt(QPointF pos) const
@@ -338,6 +384,16 @@ void Overlay::dragTo(QPointF pos)
     const auto delta=pixel(pos)-pixel(anchor);
     auto box=doc.crop;
     switch (drag) {
+    case Drag::Objects:
+        transformObjects(pos);
+        return;
+    case Drag::Marquee:
+        lastPointer=pos;update();return;
+    case Drag::Crop: {
+        auto next=pixelBounds(anchor,pos,size(),frame.size());
+        if(!next.isEmpty())changeSelection(next);
+        return;
+    }
     case Drag::Initial:
         if (!candidate.isEmpty()) {
             if ((pos-anchor).manhattanLength()<3) { changeSelection(candidate); return; }
@@ -365,7 +421,8 @@ void Overlay::dragTo(QPointF pos)
         return;
     }
     case Drag::Draw: {
-        const auto point=pixel(pos);
+        const auto previous=preview->b;
+        const auto point=constrain?constrainedPoint(preview->a,pixel(pos),preview->tool):pixel(pos);
         preview->b={qBound(box.left(),point.x(),box.right()),qBound(box.top(),point.y(),box.bottom())};
         if (preview->tool==Tool::Pen || preview->tool==Tool::Eraser) {
             auto last=preview->points.last();
@@ -373,13 +430,21 @@ void Overlay::dragTo(QPointF pos)
             preview->points.append(preview->b);
             QTransform scale;
             scale.scale(qreal(width())/frame.width(),qreal(height())/frame.height());
-            const int pad=preview->width+3;
+            const int pad=qCeil(preview->penWidth())+3;
             update(scale.mapRect(QRect(last,preview->b).normalized()
                                  .adjusted(-pad,-pad,pad,pad)).adjusted(-1,-1,1,1));
             return;
         }
         if (preview->tool==Tool::Mosaic) preview->prepareMask(frame);
-        update(displayBox().toAlignedRect());
+        if(reedit) {
+            auto dirty=QRect(anchor.toPoint(),displayPoint(preview->b).toPoint()).normalized();
+            const QPoint old(qRound(previous.x()*qreal(width())/frame.width()),
+                             qRound(previous.y()*qreal(height())/frame.height()));
+            dirty|=QRect(anchor.toPoint(),old).normalized();
+            const int pad=qCeil((12+6*preview->penWidth())*qMax(qreal(width())/frame.width(),
+                                                           qreal(height())/frame.height()))+3;
+            update(dirty.adjusted(-pad,-pad,pad,pad));
+        } else update(displayBox().toAlignedRect());
         return;
     }
     case Drag::None: return;
@@ -388,6 +453,7 @@ void Overlay::dragTo(QPointF pos)
 
 void Overlay::abortDrag()
 {
+    if(drag==Drag::Objects){doc.marks=std::move(originalMarks);doc.invalidate();}
     drag=Drag::None;
     textIndex=-1;
     preview.reset();
@@ -397,16 +463,28 @@ void Overlay::abortDrag()
 
 void Overlay::mouseDoubleClickEvent(QMouseEvent *e)
 {
+    if(writing || peek) return;
+    if(bar && bar->cropMode){mousePressEvent(e);return;}
     if (bar && !input && e->button()==Qt::LeftButton &&
         (bar->tool==Tool::Text || bar->tool==Tool::Move) && doc.crop.contains(pixel(e->position()))) {
+        int hit=doc.hit(pixel(e->position()),1);
+        if(hit>=0 && doc.marks[hit].hasNote()){
+            const auto &m=doc.marks[hit];
+            if(doc.covered(m.bubble()))return;
+            selectObjects({});
+            beginText(m.b,hit);
+            return;
+        }
         int i=doc.textAt(pixel(e->position()));
         if (i>=0) {
+            if(doc.covered(doc.marks[i].textBounds())) return;
             bar->select(Tool::Text);
             beginText(doc.marks[i].a,i);
             return;
         }
     }
     if (doubleCopy && bar && !input && !writing && drag==Drag::None &&
+        doc.hit(pixel(e->position()),2)<0 &&
         bar->tool==Tool::Move && e->button()==Qt::LeftButton &&
         e->modifiers()==Qt::NoModifier && displayBox().contains(e->position()) &&
         handleAt(e->position()).isNull()) {
@@ -419,16 +497,21 @@ void Overlay::mouseDoubleClickEvent(QMouseEvent *e)
 void Overlay::beginText(QPoint pos,int index)
 {
     textIndex=index;
+    editingNote=index>=0?doc.marks[index].hasNote():bar->tool==Tool::Callout;
     textAnchor=pos;
     error.clear();
+    if(editingNote && index<0){
+        preview=Mark{Tool::Number,pos,pos,bar->color,10+bar->stroke};
+        preview->number=doc.nextNumber();
+    }
     input=new QPlainTextEdit(this);
     input->setObjectName("textInput");
-    input->setLineWrapMode(QPlainTextEdit::NoWrap);
+    input->setLineWrapMode(editingNote?QPlainTextEdit::WidgetWidth:QPlainTextEdit::NoWrap);
     input->setPlaceholderText("输入文字 · Ctrl+Enter 确认");
     input->installEventFilter(this);
     if (index>=0) {
         const auto &mark=doc.marks[index];
-        bar->textStyle(mark.color,mark.width);
+        if(!editingNote)bar->textStyle(mark.color,mark.width);
         input->setPlainText(mark.text);
     }
     flip->setEnabled(false);
@@ -446,7 +529,7 @@ void Overlay::updateTextStyle()
     if (!input) return;
     const qreal sx=qreal(width())/frame.width(), sy=qreal(height())/frame.height();
     QFont font("Microsoft YaHei UI");
-    font.setPixelSize(qMax(8,qRound(bar->fontSize*sy)));
+    font.setPixelSize(qMax(8,qRound((editingNote?10+bar->stroke:bar->fontSize)*sy)));
     if (font.pixelSize()!=input->font().pixelSize() || font.family()!=input->font().family())
         input->setFont(font);
     auto bg=bar->color.lightness()>160 ? "#142339" : "#ffffff";
@@ -454,13 +537,19 @@ void Overlay::updateTextStyle()
              .arg(bar->color.name(),bg);
     if (css!=input->styleSheet()) input->setStyleSheet(css);
     int w=220;
-    for (const auto &line:input->toPlainText().split('\n'))
+    if(!editingNote)for (const auto &line:input->toPlainText().split('\n'))
         w=qMax(w,input->fontMetrics().horizontalAdvance(line)+32);
     w=qMin(w,width());
     const int h=qMin(height(),input->fontMetrics().lineSpacing()*qMin(8,input->blockCount())+30);
     int x=qBound(0,qRound(textAnchor.x()*sx)-5,width()-w);
     int y=qBound(0,qRound(textAnchor.y()*sy)-5,height()-h);
-    if (bar->geometry().intersects({x,y,w,h})) {
+    if(editingNote && textIndex<0){
+        int gap=qCeil((10+bar->stroke)*sx)+12;
+        int center=qRound(textAnchor.x()*sx);
+        x=center+gap+w<=width()?center+gap:qMax(0,center-gap-w);
+        y=qBound(0,qRound(textAnchor.y()*sy)-h/2,height()-h);
+    }
+    if (!reedit && bar->geometry().intersects({x,y,w,h})) {
         if (bar->y()>=h) y=bar->y()-h;
         else if (bar->geometry().bottom()+1+h<=height()) y=bar->geometry().bottom()+1;
     }
@@ -472,7 +561,7 @@ bool Overlay::eventFilter(QObject *obj,QEvent *event)
     if (input && obj==input && event->type()==QEvent::KeyPress) {
         auto *key=static_cast<QKeyEvent*>(event);
         if (key->matches(QKeySequence::Save) ||
-            (key->modifiers()==Qt::ControlModifier && key->key()==Qt::Key_T)) {
+            (!reedit && key->modifiers()==Qt::ControlModifier && key->key()==Qt::Key_T)) {
             submit(key->key()==Qt::Key_T?Output::Pin:Output::Save);
             return true;
         }
@@ -500,6 +589,20 @@ void Overlay::finishText(bool commit)
     input=nullptr;
     flip->setEnabled(true);
     setFocus();
+    if(editingNote){
+        editingNote=false;
+        preview.reset();
+        if(commit && text.valid()){
+            Mark note=index>=0?doc.marks[index]:Mark{Tool::Number,textAnchor,textAnchor,bar->color,10+bar->stroke};
+            if(index<0)note.number=doc.nextNumber();
+            note.text=text.text;
+            note.fitNote(doc.crop,index<0);
+            if(index<0)doc.add(note);
+            else {auto next=doc.marks;next[index]=note;doc.change(next);}
+        }
+        update();
+        return;
+    }
     if (commit) {
         // Keep short labels inside the crop even when the user clicks at its edge.
         if (text.valid() && (index<0 || text.text!=doc.marks[index].text || text.width!=doc.marks[index].width)) {
@@ -515,7 +618,7 @@ void Overlay::finishText(bool commit)
 
 void Overlay::mousePressEvent(QMouseEvent *e)
 {
-    if (writing) return;
+    if (writing || peek) return;
     if (input) {finishText(e->button()!=Qt::RightButton); return;}
     if (e->button()==Qt::RightButton) {
         if (!bar || drag!=Drag::None) abortDrag();
@@ -530,19 +633,38 @@ void Overlay::mousePressEvent(QMouseEvent *e)
         trackPointer(anchor);
         return;
     }
+    if(bar->tool==Tool::Callout && doc.crop.contains(pixel(anchor))){
+        beginText(pixel(anchor));return;
+    }
+    if(bar->tool==Tool::Number && doc.crop.contains(pixel(anchor))) {
+        Mark m{Tool::Number,pixel(anchor),pixel(anchor),bar->color,10+bar->stroke};
+        m.number=doc.nextNumber();
+        doc.add(m);return;
+    }
     if (bar->tool==Tool::Move) {
+        if(objectPress(e)) {
+            if(drag!=Drag::None)bar->hide();
+            return;
+        }
+        if(reedit) return;
         handle=handleAt(anchor);
         if (!handle.isNull()) drag=Drag::Resize;
         else if (displayBox().contains(anchor)) drag=Drag::Move;
     } else if (doc.crop.contains(pixel(anchor))) {
         if (bar->tool==Tool::Text) {
             textIndex=doc.textAt(pixel(anchor));
+            if(textIndex>=0 && doc.covered(doc.marks[textIndex].textBounds())) {
+                textIndex=-1;
+                QToolTip::showText(e->globalPosition().toPoint(),"请先撤销遮盖，再编辑下方文字",this);
+                return;
+            }
             if (textIndex<0) {beginText(pixel(anchor));return;}
             preview=doc.marks[textIndex];
             drag=Drag::TextMove;
         } else {
             drag=Drag::Draw;
             preview=Mark{bar->tool,pixel(anchor),pixel(anchor),bar->color,bar->stroke};
+            applyWidth(*preview,bar->stroke);
             if (bar->tool==Tool::Mosaic) {
                 preview->solid=bar->blockSize==0;
                 preview->width=bar->blockSize;
@@ -562,8 +684,18 @@ void Overlay::mouseMoveEvent(QMouseEvent *e)
 {
     if (writing) return;
     if (!bar) { trackPointer(e->position()); return; }
+    constrain=e->modifiers().testFlag(Qt::ShiftModifier);
+    if(magnifier) {
+        auto old=lensBox();
+        pointer=e->position();
+        update(old.adjusted(-2,-2,2,2));update(lensBox().adjusted(-2,-2,2,2));
+    }
     if (drag!=Drag::None) { dragTo(e->position()); return; }
-    if (bar->tool!=Tool::Move) return;
+    if(bar->tool!=Tool::Move)return;
+    if(!bar->cropMode && doc.hit(pixel(e->position()),2)>=0){
+        setCursor(Qt::SizeAllCursor);return;
+    }
+    if(reedit && !bar->cropMode){setCursor(Qt::ArrowCursor);return;}
     auto h=handleAt(e->position());
     if (h.isNull()) setCursor(displayBox().contains(e->position()) ? Qt::SizeAllCursor : Qt::ArrowCursor);
     else if (!h.x()) setCursor(Qt::SizeVerCursor);
@@ -574,8 +706,22 @@ void Overlay::mouseMoveEvent(QMouseEvent *e)
 void Overlay::mouseReleaseEvent(QMouseEvent *e)
 {
     if (drag==Drag::None || e->button()!=Qt::LeftButton) return;
+    constrain=e->modifiers().testFlag(Qt::ShiftModifier);
     dragTo(e->position());
+    auto completed=drag;
     drag=Drag::None;
+    if(completed==Drag::Objects){
+        auto next=std::move(doc.marks);
+        doc.marks=std::move(originalMarks);
+        doc.invalidate();doc.change(next);sync();return;
+    }
+    if(completed==Drag::Marquee){
+        auto ids=picked;
+        auto box=QRect(pixel(anchor),pixel(lastPointer)).normalized().intersected(doc.crop);
+        for(const auto &m:std::as_const(doc.marks))
+            if(m.ordinary() && box.contains(m.bounds()))ids.insert(m.id);
+        selectObjects(ids);sync();return;
+    }
     if (selected.isEmpty()) return;
     if (!bar) {
         if (quick) { doc.crop=selected; copyNow(); }
@@ -603,14 +749,16 @@ void Overlay::keyPressEvent(QKeyEvent *e)
         return;
     }
     if (!bar || drag!=Drag::None) return;
+    if(objectKey(e))return;
     if (e->matches(QKeySequence::Undo)) doc.history.undo();
     else if (e->matches(QKeySequence::Redo) ||
              (e->modifiers()==Qt::ControlModifier && e->key()==Qt::Key_Y)) doc.history.redo();
     else if (e->matches(QKeySequence::Copy)) copyNow();
     else if (e->matches(QKeySequence::Save)) submit(Output::Save);
-    else if (e->modifiers()==Qt::ControlModifier && e->key()==Qt::Key_T) submit(Output::Pin);
+    else if (!reedit && e->modifiers()==Qt::ControlModifier && e->key()==Qt::Key_T) submit(Output::Pin);
     else if (e->key()==Qt::Key_Space) bar->select(Tool::Move);
-    else if (bar->tool==Tool::Move) {
+    else if (reedit && (e->key()==Qt::Key_Return || e->key()==Qt::Key_Enter)) submit(Output::Done);
+    else if (!reedit && bar->tool==Tool::Move) {
         QPoint step;
         switch(e->key()) {
         case Qt::Key_Left: step={-1,0}; break;

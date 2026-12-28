@@ -12,7 +12,11 @@ public:
     explicit Overlay(QImage image, bool quick=false);
     QImage selection() const { return doc.render(frame); }
     QSize selectionSize() const { return doc.crop.size(); }
+    void beginReedit(const PinDocument &pin);
+    PinDocument pinDocument() const { return doc.pinDocument(frame); }
+    void resumeEditing(QString message={});
     void copyFailed();
+    void setScreenWidth(bool enabled){screenWidth=enabled;}
     void setAssist(bool guides,bool magnifier,bool doubleCopy,QList<QRect> windows);
     void outputFailed(QString message);
     void setAppearance(bool dimensions,int transparency){
@@ -26,14 +30,32 @@ signals:
     void copyRequested();
     void saveRequested();
     void pinRequested();
+    void doneRequested();
 private:
-    enum class Drag { None, Initial, Move, Resize, Draw, TextMove };
+    enum class Drag { None, Initial, Move, Resize, Draw, TextMove, Objects, Marquee, Crop };
+    QSet<int> picked;
+    QList<Mark> originalMarks;
+    int control=-1;
+    bool peek=false, constrain=false;
+    QPointF lastPointer;
+    void bindOperations();
+    void selectObjects(QSet<int> ids);
+    void drawObjects(QPainter &p) const;
+    void transformObjects(QPointF pos);
+    void operate(int op);
+    bool objectPress(QMouseEvent *e);
+    bool objectKey(QKeyEvent *e);
+    QPoint constrainedPoint(QPoint start,QPoint end,Tool tool) const;
+    QPointF displayPoint(QPoint pt) const;
+    QList<QPoint> knobs(const Mark &m) const;
+    void keyReleaseEvent(QKeyEvent *) override;
+    void focusOutEvent(QFocusEvent *) override;
     void edit();
     void sync();
     void abortDrag();
     void dragTo(QPointF pos);
 
-    enum class Output { Copy, Save, Pin };
+    enum class Output { Copy, Save, Pin, Done };
     void submit(Output output);
     void copyNow() { submit(Output::Copy); }
     void beginText(QPoint pos, int index=-1);
@@ -57,6 +79,8 @@ private:
     EditorBar *bar = nullptr;
     QPlainTextEdit *input = nullptr;
     QShortcut *flip = nullptr;
+    bool screenWidth=false, editingNote=false;
+    void applyWidth(Mark &m,int preset) const;
     int textIndex = -1;
     QPoint textAnchor;
     QRect selected;
@@ -65,6 +89,7 @@ private:
     Drag drag=Drag::None;
     std::optional<Mark> preview;
     bool quick;
+    bool reedit=false;
     bool guides=false, magnifier=false, doubleCopy=true;
     QList<QRect> windows;
     QPointF pointer;

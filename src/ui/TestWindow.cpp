@@ -5,7 +5,7 @@
 
 TestWindow::TestWindow()
 {
-    setWindowTitle("C_Screen");
+    setWindowTitle("Cloudscreen");
     setMinimumSize(460, 282);
     setStyleSheet(R"(
         QWidget { background: #f6f8fc; color: #182842; font: 14px "Microsoft YaHei UI"; }
@@ -28,7 +28,7 @@ TestWindow::TestWindow()
         layout->addWidget(label);
     };
     auto *row = new QHBoxLayout;
-    auto *brand = new QLabel("C_Screen");
+    auto *brand = new QLabel("Cloudscreen");
     brand->setObjectName("brand");
     exitButton.setObjectName("exit");
     row->addWidget(brand);

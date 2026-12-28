@@ -12,6 +12,6 @@ cmake --build --preset desktop || exit /b 1
 if /i "%~1"=="test" (
     ctest --test-dir build\desktop --output-on-failure
 ) else (
-    start "" "build\desktop\C_Screen.exe"
+    start "" "build\desktop\Cloudscreen.exe"
 )
 exit /b %errorlevel%

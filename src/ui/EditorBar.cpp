@@ -2,12 +2,15 @@
 #include <QButtonGroup>
 #include <QMouseEvent>
 #include <QHBoxLayout>
+#include <QScreen>
+#include <QMenu>
+#include <QPainter>
 
 namespace {
 const char *icons[] = {
 #include "editor_icons.inc"
 };
-static_assert(std::size(icons)==15);
+static_assert(std::size(icons)==21);
 
 QIcon iconAt(int i)
 {
@@ -20,8 +23,15 @@ QIcon iconAt(int i)
 }
 }
 
-EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
+QIcon EditorBar::editIcon() { return iconAt(int(Tool::Pen)); }
+
+EditorBar::EditorBar(QUndoStack &history,QWidget *parent,bool reedit) : QFrame(parent)
 {
+    if(reedit) {
+        setWindowFlags(Qt::Tool|Qt::FramelessWindowHint|Qt::WindowStaysOnTopHint|Qt::WindowDoesNotAcceptFocus);
+        setAttribute(Qt::WA_ShowWithoutActivating);
+        setAttribute(Qt::WA_TranslucentBackground);
+    }
     setObjectName("editorBar");
     setAttribute(Qt::WA_NoMousePropagation);
     setStyleSheet(R"(
@@ -29,21 +39,29 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
         QToolButton {border:1px solid transparent;border-radius:6px;background:transparent;color:#203654}
         QToolButton:hover {background:#edf3fc}
         QToolButton:checked {background:#dceaff;border-color:#a7c7ff;color:#184896}
+        QToolButton#done {background:#088768}
+        QToolButton#done:hover {background:#069c76}
         QToolButton#copy {background:#235acb}
         QToolButton#copy:hover {background:#163f9b}
         QToolButton:pressed {background:#bcd5ff}
     )");
-    QStringList names{"move","rect","ellipse","line","arrow","mosaic","text","pen","eraser","undo","redo","cancel","pin","save","copy"};
+    QStringList names{"move","rect","ellipse","line","arrow","mosaic","text","pen","eraser","undo","redo","cancel","pin","save","copy","more"};
     QStringList labels{"调整选区 · 方向键微调 · Tab 移动工具栏","矩形","椭圆","直线","箭头",
                        "马赛克 / 实心遮盖","文字 · 点击输入，双击修改，拖动移动","自由画笔","橡皮擦 · 不擦除遮盖",
-                       "撤销 · Ctrl+Z","重做 · Ctrl+Y","取消 · Esc","悬浮贴图 · Ctrl+T","另存 PNG · Ctrl+S","复制 · Ctrl+C"};
+                       "撤销 · Ctrl+Z","重做 · Ctrl+Y","取消 · Esc","悬浮贴图 · Ctrl+T","另存 PNG · Ctrl+S","复制 · Ctrl+C","更多操作 · 编号、图层、清除和放大镜"};
+    if(reedit) {
+        names[12]="done";
+        labels[12]="完成再编辑 · Enter";
+        labels[0]="查看贴图 · 双击修改文字 · Tab 移动工具栏";
+    }
     for (int i=0;i<int(actions.size());i++) {
         auto *b = actions[i] = new QToolButton(this);
         b->setObjectName(names[i]);
         b->setToolTip(labels[i]);
         b->setAccessibleName(labels[i]);
         b->setFocusPolicy(Qt::NoFocus);
-        b->setIcon(iconAt(i));
+        const int iconIndex=i==15 ? 17 : reedit && i==12 ? 15 : reedit && i==0 ? 16 : i;
+        b->setIcon(iconAt(iconIndex));
         b->setIconSize({22,22});
         if (i<9) {
             b->setCheckable(true);
@@ -55,14 +73,45 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
         }
     }
     actions[0]->setChecked(true);
-    actions[9]->setEnabled(false);
-    actions[10]->setEnabled(false);
+    actions[0]->setToolTip("选择标注 · Ctrl 多选或拖框 · 方向键微调 · Tab 移动工具栏");
+    auto *menu=new QMenu(this);
+    auto item=[&](Operation op,QString label,int icon=-1) {
+        auto *action=menu->addAction(label);
+        if(icon>=0)action->setIcon(iconAt(icon));
+        connect(action,&QAction::triggered,this,[this,op]{emit command(op);});
+        return action;
+    };
+    item(Callout,"编号气泡\tShift+N",20);
+    item(Number,"连续编号\tN",18);
+    if(reedit) {
+        item(Crop,"重新裁剪\tC",19);
+        item(Fork,"另存为新贴图\tCtrl+Shift+T",12);
+    }
+    lensAction=item(Loupe,"局部放大镜\tM");
+    lensAction->setCheckable(true);
+    menu->addAction("按住 H 查看原图（保留遮盖）")->setEnabled(false);
+    menu->addSeparator();
+    auto *duplicate=item(Duplicate,"复制标注\tCtrl+D");
+    auto *remove=item(Delete,"删除标注\tDelete");
+    auto *front=item(Front,"置于顶层\tCtrl+]");
+    auto *back=item(Back,"置于底层\tCtrl+[");
+    menu->addSeparator();
+    item(Clear,"清除普通标注，保留遮盖\tCtrl+Shift+Delete");
+    connect(menu,&QMenu::aboutToShow,this,[=]{
+        for(auto *a:{duplicate,remove,front,back})a->setEnabled(objectStyle);
+    });
+    connect(actions[15],&QToolButton::clicked,this,[=]{
+        auto *b=actions[15];
+        menu->popup(b->mapToGlobal(QPoint(0,b->height()+4)));
+    });
+    actions[9]->setEnabled(history.canUndo());
+    actions[10]->setEnabled(history.canRedo());
     connect(&history,&QUndoStack::canUndoChanged,actions[9],&QWidget::setEnabled);
     connect(&history,&QUndoStack::canRedoChanged,actions[10],&QWidget::setEnabled);
     connect(actions[9],&QToolButton::clicked,this,[this]{ emit historyRequested(false); });
     connect(actions[10],&QToolButton::clicked,this,[this]{ emit historyRequested(true); });
     connect(actions[11],&QToolButton::clicked,this,&EditorBar::cancelRequested);
-    connect(actions[12],&QToolButton::clicked,this,&EditorBar::pinRequested);
+    connect(actions[12],&QToolButton::clicked,this,reedit ? &EditorBar::doneRequested : &EditorBar::pinRequested);
     connect(actions[13],&QToolButton::clicked,this,&EditorBar::saveRequested);
     connect(actions[14],&QToolButton::clicked,this,&EditorBar::copyRequested);
     for(auto &d:dividers) {
@@ -102,6 +151,10 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
         (width ? weights : colors).append(b);
         b->setChecked(width ? width==stroke : ink==color);
         connect(b,&QToolButton::clicked,this,[this,b,ink,width]{
+            if(objectStyle) {
+                emit restyle(width?QColor():b==custom?b->property("ink").value<QColor>():ink,width,0);
+                return;
+            }
             if (width) stroke=width;
             else color=b==custom?b->property("ink").value<QColor>():ink;
             emit styleChanged();
@@ -164,6 +217,7 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
             b->setAccessibleName(label);
             layout->addWidget(b);
             connect(b,&QToolButton::clicked,this,[this,value,n]{
+                if(objectStyle && value==&fontSize){emit restyle({},0,n);return;}
                 *value=n;
                 emit styleChanged();
                 if(value==&fontSize)emit preferenceChanged(color,stroke,fontSize);
@@ -188,7 +242,7 @@ void EditorBar::restoreTools(QString last,int block,QColor defaultInk)
     blockSize=block;
     for(auto *b:blocks)b->setChecked(b->objectName()==QString("block%1").arg(block));
     for(int i=1;i<=int(Tool::Eraser);++i)
-        if(actions[i]->objectName()==last)select(Tool(i));
+        if(i<=int(Tool::Eraser) && actions[i]->objectName()==last)select(Tool(i));
     bool preset=false;
     for(auto *b:colors)if(b->objectName()==defaultInk.name())preset=true;
     custom->setVisible(!preset);
@@ -223,37 +277,65 @@ void EditorBar::textStyle(QColor ink,int size)
     for(auto *b:sizes) b->setChecked(b->text().toInt()==size);
 }
 
+void EditorBar::selectionStyle(const Mark *m)
+{
+    objectStyle=m!=nullptr;
+    textStyleMode=m && m->tool==Tool::Text;
+    const auto ink=m?m->color:color;
+    for(auto *b:weights)b->setChecked(b->objectName()==QString("width%1").arg(m?m->width-(m->number?10:0):stroke));
+    for(auto *b:colors)b->setChecked(b->objectName()==ink.name());
+    custom->setChecked(custom->property("ink").value<QColor>()==ink);
+    for(auto *b:sizes)b->setChecked(b->text().toInt()==(textStyleMode?m->width:fontSize));
+}
+
+void EditorBar::setLensing(bool on){lensAction->setChecked(on);}
+
 void EditorBar::select(Tool value)
 {
     tool=value;
-    actions[int(tool)]->setChecked(true);
+    cropMode=false;
+    actions[15]->setIcon(iconAt(tool==Tool::Callout?20:tool==Tool::Number?18:17));
+    if(tool==Tool::Number || tool==Tool::Callout) {
+        for(int i=0;i<9;++i) {
+            actions[i]->setAutoExclusive(false);
+            actions[i]->setChecked(false);
+            actions[i]->setAutoExclusive(true);
+        }
+    } else actions[int(tool)]->setChecked(true);
     emit toolChanged();
 }
 
-void EditorBar::place(QRect box)
+void EditorBar::place(QRect box,bool flipped)
 {
-    const QSize screen=parentWidget()->size();
+    auto *view=parentWidget();
+    const QRect work=isWindow()?view->screen()->availableGeometry():view->rect();
+    if(isWindow()) box.translate(view->mapToGlobal(QPoint())-work.topLeft());
+    const QSize screen=work.size();
     const int count=int(actions.size());
     const int full=count*40+28;
     const bool compact=screen.width()<full+16;
     const int columns=compact?qBound(1,(screen.width()-16)/40,8):count;
     const int base=10+40*((count+columns-1)/columns);
     const int w=compact?columns*40+16:full;
-    const int h=base+(tool!=Tool::Move?34:0);
+    bool stylesOpen=tool!=Tool::Move || objectStyle;
+    const int h=base+(stylesOpen?34:0);
+    if(cropMode)actions[15]->setIcon(iconAt(19));
     for (int i=0;i<count;++i) {
-        int x=compact ? 9+(i%columns)*40 : 6+i*40+(i>=9?9:0)+(i>=11?9:0);
-        actions[i]->setGeometry(x,6+40*(i/columns),38,38);
+        int slot=i==15?9:i>=9?i+1:i;
+        int x=compact ? 9+(slot%columns)*40 : 6+slot*40+(slot>=10?9:0)+(slot>=12?9:0);
+        actions[i]->setGeometry(x,6+40*(slot/columns),38,38);
     }
     for(int i=0;i<2;++i){
         dividers[i]->setVisible(!compact);
-        dividers[i]->setGeometry(i?459:370,14,1,22);
+        dividers[i]->setGeometry(i?499:410,14,1,22);
     }
-    for(auto *b:weights) b->setVisible(tool!=Tool::Text);
+    bool text=tool==Tool::Text || textStyleMode;
+    for(auto *b:weights) b->setVisible(!text);
     const int buttonSize=qBound(18,(w-16-9-102)/7,26);
     for(auto *b:colors)b->setFixedWidth(buttonSize);
     custom->setFixedWidth(buttonSize);
-    for(auto *b:sizes) b->setVisible(tool==Tool::Text);
-    styles->setVisible(tool!=Tool::Move && tool!=Tool::Mosaic && tool!=Tool::Eraser);
+    for(auto *b:sizes) b->setVisible(text);
+    styles->setVisible(stylesOpen && tool!=Tool::Mosaic && tool!=Tool::Eraser);
     maskStyles->setVisible(tool==Tool::Mosaic);
     eraseStyles->setVisible(tool==Tool::Eraser);
     for(auto *page:{styles,maskStyles,eraseStyles}) page->setGeometry(8,base,w-16,28);
@@ -261,7 +343,23 @@ void EditorBar::place(QRect box)
     int y=box.bottom()+13;
     if (y+h>screen.height()) y=box.top()-h-12;
     if (y<0) y=qMax(0,screen.height()-h-10);
-    setGeometry(x,y,w,h);
+    if(flipped) y=y+h/2<screen.height()/2 ? screen.height()-h-10 : 10;
+    y=qBound(0,y,qMax(0,screen.height()-h));
+    setGeometry(x+work.x(),y+work.y(),w,h);
+}
+
+void EditorBar::paintEvent(QPaintEvent *e)
+{
+    if(!isWindow()) {
+        QFrame::paintEvent(e);
+        return;
+    }
+    // Top-level translucent frames do not get Qt's normal styled background.
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setBrush(Qt::white);
+    p.setPen(QColor("#bccbdc"));
+    p.drawRoundedRect(QRectF(rect()).adjusted(.5,.5,-.5,-.5),10,10);
 }
 
 void EditorBar::mousePressEvent(QMouseEvent *e)

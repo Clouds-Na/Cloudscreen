@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.21)
-project(C_Screen VERSION 1.0.0 LANGUAGES CXX)
+project(Cloudscreen VERSION 2.0.0 LANGUAGES CXX)
 find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
 add_executable(render_icons scripts/render_icons.cpp)
 target_link_libraries(render_icons PRIVATE Qt6::Svg)
 set(icons)
-foreach(name move rect ellipse line arrow mosaic text pen eraser undo redo cancel pin save copy)
+foreach(name move rect ellipse line arrow mosaic text pen eraser undo redo cancel pin save copy done pointer more number crop callout)
     list(APPEND icons "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/${name}.svg")
 endforeach()
 add_custom_command(OUTPUT editor_icons.inc
@@ -18,12 +18,12 @@ add_custom_command(OUTPUT settings_icons.inc
     COMMAND render_icons settings_icons.inc ${settings_icons}
     DEPENDS render_icons ${settings_icons} VERBATIM)
 set(app_svg "${CMAKE_CURRENT_SOURCE_DIR}/resources/C_Screen.svg")
-add_custom_command(OUTPUT app_icon.inc C_Screen.ico
-    COMMAND render_icons --app "${app_svg}" app_icon.inc C_Screen.ico
+add_custom_command(OUTPUT app_icon.inc Cloudscreen.ico
+    COMMAND render_icons --app "${app_svg}" app_icon.inc Cloudscreen.ico
     DEPENDS render_icons "${app_svg}" VERBATIM)
 add_library(capture STATIC app_icon.inc editor_icons.inc settings_icons.inc src/ui/SettingsWindow.cpp
     src/core/Editor.cpp src/ui/EditorBar.cpp
-    src/ui/TestWindow.cpp src/ui/Overlay.cpp
+    src/ui/TestWindow.cpp src/ui/Overlay.cpp src/ui/ObjectEditing.cpp
     src/ui/PinWindow.cpp src/app/PngSaver.cpp
     src/app/CaptureSession.cpp src/app/TrayController.cpp src/app/Settings.cpp
     src/platform/LoginStart.cpp
@@ -36,16 +36,16 @@ if(WIN32)
     target_link_libraries(capture PRIVATE dwmapi gdi32 advapi32)
 endif()
 target_include_directories(capture PUBLIC src PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-qt_add_executable(C_Screen WIN32 src/main.cpp)
-target_compile_definitions(C_Screen PRIVATE C_SCREEN_BASE_VERSION="${PROJECT_VERSION}")
-target_link_libraries(C_Screen PRIVATE capture)
-qt_add_executable(C_Screen_Settings WIN32 src/settings_preview.cpp)
-target_link_libraries(C_Screen_Settings PRIVATE capture)
+qt_add_executable(Cloudscreen WIN32 src/main.cpp)
+target_compile_definitions(Cloudscreen PRIVATE C_SCREEN_BASE_VERSION="${PROJECT_VERSION}")
+target_link_libraries(Cloudscreen PRIVATE capture)
+qt_add_executable(Cloudscreen_Settings WIN32 src/settings_preview.cpp)
+target_link_libraries(Cloudscreen_Settings PRIVATE capture)
 if(WIN32)
     configure_file(resources/app.rc.in app.rc @ONLY)
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/app.rc" PROPERTIES
-        OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/C_Screen.ico")
-    foreach(target C_Screen C_Screen_Settings)
+        OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/Cloudscreen.ico")
+    foreach(target Cloudscreen Cloudscreen_Settings)
         target_sources(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/app.rc")
     endforeach()
 endif()

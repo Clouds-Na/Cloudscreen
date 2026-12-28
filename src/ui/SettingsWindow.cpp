@@ -11,7 +11,7 @@ const char *icons[]={
 
 QPixmap glyph(int id,QColor ink)
 {
-    const QString key="C_Screen/"+QString::number(id)+ink.name();
+    const QString key="Cloudscreen/"+QString::number(id)+ink.name();
     QPixmap pix;
     if (QPixmapCache::find(key,&pix)) return pix;
     pix.loadFromData(QByteArray::fromBase64(icons[id]),"PNG");
@@ -195,7 +195,7 @@ QIcon SettingsWindow::iconFor(int index)
 
 SettingsWindow::SettingsWindow(Settings *prefs)
 {
-    setWindowTitle(prefs?"C_Screen 设置":"C_Screen 设置 · 交互预览");
+    setWindowTitle(prefs?"Cloudscreen 设置":"Cloudscreen 设置 · 交互预览");
     setWindowIcon(appIcon());
     setObjectName("settingsWindow");
     setMinimumSize(740,495);
@@ -207,7 +207,7 @@ SettingsWindow::SettingsWindow(Settings *prefs)
         QWidget#settingsWindow, QStackedWidget, QScrollArea, QWidget#page { background:white; border:none; }
         QFrame#rail { background:#f4f7fc; border-right:1px solid #e1e7f1; }
         QLabel {background:transparent;}
-        QLabel#brand { font: bold 20px "Segoe UI"; color:#102749; }
+        QLabel#brand { font: bold 19px "Segoe UI"; color:#102749; }
         QLabel#title { font:bold 23px "Microsoft YaHei UI"; }
         QLabel#strong { font-weight:bold; }
         QLabel#muted {font-size:12px; color:#5b6f8c;}
@@ -239,14 +239,14 @@ SettingsWindow::SettingsWindow(Settings *prefs)
     root->setContentsMargins(0,0,0,0);root->setSpacing(0);
     auto *rail=new QFrame;
     rail->setObjectName("rail");
-    rail->setFixedWidth(190);
+    rail->setFixedWidth(201);
     auto *left=new QVBoxLayout(rail);
     left->setContentsMargins(14,26,14,21);left->setSpacing(6);
     auto *brand=new QHBoxLayout;
     brand->setContentsMargins(12,0,0,20);brand->setSpacing(10);
     auto *logo=new QLabel;
     logo->setPixmap(windowIcon().pixmap({32,32},devicePixelRatioF()));
-    brand->addWidget(logo);brand->addWidget(label("C_Screen","brand"));brand->addStretch();
+    brand->addWidget(logo);brand->addWidget(label("Cloudscreen","brand"));brand->addStretch();
     left->addLayout(brand);
     nav=new QButtonGroup(this);
     pages=new QStackedWidget;
@@ -429,6 +429,7 @@ SettingsWindow::SettingsWindow(Settings *prefs)
     setInk(Preferences().defaultColor);
     auto *mosaic=choice(marks,"mosaic","默认马赛克强度","实心遮盖可在标注工具栏单独选择。",
                         {"弱 · 8 px","中 · 16 px","强 · 32 px"});
+    auto *lineMode=choice(marks,"lineMode","线宽模式","固定屏幕线宽时，放大贴图后落笔更细。",{"固定原图线宽","固定屏幕线宽"});
     auto *stroke=toggle(marks,"记住线条粗细","适用于形状、箭头和自由画笔。",true);
     auto *size=toggle(marks,"记住文字大小","关闭后使用 28 像素。",true);
     auto *sample=label("");
@@ -445,16 +446,24 @@ SettingsWindow::SettingsWindow(Settings *prefs)
     sample->setFixedSize(110,76);preview();
     row(marks,"样式预览","预览下次截图的标注颜色、线宽和字号。")->addWidget(sample);
 
-    auto *pins=page(Pins,"调整贴图显示和操作方式。复制和保存始终使用原始图片。");
+    auto *pins=page(Pins,"复制和保存使用原图分辨率，不受贴图缩放和不透明度影响。");
     auto *opacity=percent(pins,"pinOpacity","贴图不透明度","100% 表示完全不透明。",10);
     auto *step=choice(pins,"zoomStep","滚轮缩放步长","滚动一格时围绕指针缩放。",
                       {"5%","10%","15%","20%","25%","50%"});
     const QList<int> steps={5,10,15,20,25,50};
-    auto *dbl=choice(pins,"doubleClick","双击贴图","复制时保留原始分辨率。",{"恢复原始尺寸","复制图片"});
+    auto *allow=toggle(pins,"启用鼠标穿透","在贴图右键菜单中提供入口。关闭时恢复全部贴图。",false);
+    auto *right=toggle(pins,"穿透时保留右键菜单","右键取消单张穿透。关闭后请从托盘恢复。",true);
+    allow->setObjectName("allowThrough");
+    right->setObjectName("rightRestore");
+    right->setEnabled(false);
+    connect(allow,&QAbstractButton::toggled,right,&QWidget::setEnabled);
+    auto *dbl=choice(pins,"doubleClick","双击贴图","也可按 Ctrl+E 再编辑。",{"恢复原始尺寸","复制图片","进入再编辑"});
     auto *jump=new QPushButton("设置快捷键");
     jump->setObjectName("link");
     row(pins,"隐藏或恢复全部贴图","也可通过托盘右键菜单操作。")->addWidget(jump);
     connect(jump,&QPushButton::clicked,this,[=]{nav->button(Keys)->click();fields[TogglePins]->setFocus();});
+
+    row(pins,"再编辑 · Ctrl+E","右键贴图选择再编辑，按 Enter 完成、Esc 取消。贴图关闭前可撤销遮盖，复制和保存仅输出合成图。");
 
     auto *files=page(Storage,"设置 PNG 保存位置和复制行为。");
     files->addWidget(label("默认保存目录","strong"));
@@ -480,16 +489,16 @@ SettingsWindow::SettingsWindow(Settings *prefs)
     automatic->setObjectName("autoSave");
     auto *copySaved=toggle(files,"保存后同时复制","手动保存截图或贴图成功后，替换剪贴板内容。",false);
     copySaved->setObjectName("copyAfterSave");
-    row(files,"PNG 图片","另存时可以修改文件名。")->addWidget(label("C_Screen_20261227_153024.png","muted"));
+    row(files,"PNG 图片","另存时可以修改文件名。")->addWidget(label("Cloudscreen_20261227_153024.png","muted"));
 
-    auto *about=page(About,"C_Screen   /   Windows 桌面截图与标注工具");
-    const auto version=prefs?"C_Screen    v"+qApp->applicationVersion():QString("C_Screen    设置预览");
+    auto *about=page(About,"Cloudscreen   /   Windows 桌面截图与标注工具");
+    const auto version=prefs?"Cloudscreen    v"+qApp->applicationVersion():QString("Cloudscreen    设置预览");
     row(about,version,"Clouds-Na     ·     MIT License")->addWidget(
         label(QString("Qt %1  ·  %2  ·  GCC %3").arg(qVersion(),QSysInfo::buildCpuArchitecture(),__VERSION__),"muted"));
     auto link=[this,about](QString title,QString suffix){
         auto *go=new QPushButton("在浏览器打开  ↗");
         go->setObjectName("link");
-        const QUrl url("https://github.com/Clouds-Na/C_Screen"+suffix);
+        const QUrl url("https://github.com/Clouds-Na/Cloudscreen"+suffix);
         go->setToolTip(url.toString());
         connect(go,&QPushButton::clicked,this,[this,url]{
             if(!QDesktopServices::openUrl(url))QMessageBox::information(this,"无法打开浏览器",url.toString());
@@ -523,9 +532,12 @@ SettingsWindow::SettingsWindow(Settings *prefs)
         setInk(p.defaultColor);
         preview();
         mosaic->setCurrentIndex(p.mosaic==8?0:p.mosaic==32?2:1);
+        allow->setChecked(p.allowThrough);
+        right->setChecked(p.rightRestore);
+        lineMode->setCurrentIndex(p.screenWidth?1:0);
         opacity->setValue(p.pinOpacity);
         step->setCurrentIndex(steps.indexOf(p.zoomStep));
-        dbl->setCurrentIndex(p.doubleClickCopies?1:0);
+        dbl->setCurrentIndex(p.doubleClickEdits?2:p.doubleClickCopies?1:0);
         automatic->setChecked(p.autoSave);
         copySaved->setChecked(p.copyAfterSave);
     };
@@ -542,14 +554,14 @@ SettingsWindow::SettingsWindow(Settings *prefs)
     if(prefs){
         auto report=[this,notice](QString error){
             notice->setText(error.isEmpty()?"更改已保存":"更改未保存");
-            if(!error.isEmpty())QMessageBox::warning(this,"C_Screen 设置",error);
+            if(!error.isEmpty())QMessageBox::warning(this,"Cloudscreen 设置",error);
         };
         refreshLogin=[=]{
             const auto state=prefs->login.state();
             startup->setEnabled(state!=LoginStart::Unavailable && state!=LoginStart::Foreign);
             startup->setChecked(state==LoginStart::Current);
             if(state==LoginStart::Moved)
-                loginInfo->setText("启动项指向另一份 C_Screen。打开此开关可改用当前程序。");
+                loginInfo->setText("启动项指向另一份 Cloudscreen。打开此开关可改用当前程序。");
             else if(!startup->isEnabled())
                 loginInfo->setText("无法确认同名启动项的归属或权限，请检查 Windows 启动应用。");
             else loginInfo->setText(state==LoginStart::Current?
@@ -601,15 +613,19 @@ SettingsWindow::SettingsWindow(Settings *prefs)
             p.shadeTransparency=shade->value();
             p.rememberTool=tool->isChecked();
             p.mosaic=8<<mosaic->currentIndex();
+            p.allowThrough=allow->isChecked();
+            p.rightRestore=right->isChecked();
+            p.screenWidth=lineMode->currentIndex()==1;
             p.pinOpacity=opacity->value();
             p.zoomStep=steps.at(step->currentIndex());
             p.doubleClickCopies=dbl->currentIndex()==1;
+            p.doubleClickEdits=dbl->currentIndex()==2;
             p.autoSave=automatic->isChecked();
             p.copyAfterSave=copySaved->isChecked();
             save(p);
         };
-        for(auto *box:{leftClick,mosaic,step,dbl})connect(box,&QComboBox::currentIndexChanged,this,saveExtras);
-        for(auto *item:{dimensions,tool,automatic,copySaved,includeCursor,hidePins,
+        for(auto *box:{leftClick,mosaic,step,dbl,lineMode})connect(box,&QComboBox::currentIndexChanged,this,saveExtras);
+        for(auto *item:{allow,right,dimensions,tool,automatic,copySaved,includeCursor,hidePins,
                         detectWindows,guides,magnifier,doubleCopy})
             connect(item,&QAbstractButton::clicked,this,saveExtras);
         for(auto *slider:{shade,opacity})connect(slider,&QSlider::valueChanged,this,saveExtras);

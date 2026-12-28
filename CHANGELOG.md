@@ -1,8 +1,26 @@
 # 版本记录
 
+## v2.0.0 · Cloudscreen
+
+Cloudscreen 原名 C_Screen。v2.0.0 支持在贴图上继续编辑、重新裁剪和创建独立副本。
+
+![编号气泡与截图工具栏](docs/capture.png)
+
+- **Ctrl+Alt+A** 是新的默认截图键。保留已有快捷键，组合键被占用时可从托盘进入设置修改。
+- **Ctrl+E** 再编辑贴图，可调整对象、多选、复制、撤销和重做。**Ctrl+Shift+T** 保留原图并创建新贴图。
+- **N** 连续编号，**Shift+N** 添加带文字的气泡。按 **Ctrl+Enter** 确认，回到选择工具后可拖动或双击修改。
+- 标注设置新增固定原图线宽和固定屏幕线宽。
+- 鼠标穿透默认关闭。启用后可右键单张恢复，或通过托盘恢复全部。
+
+### Windows x64 下载与升级
+
+推荐下载 `Cloudscreen-Setup-x64.exe` 运行中文安装向导。也可下载 `Cloudscreen-Windows-x64.zip` 完整解压后启动 Cloudscreen.exe。无需另装 Qt。
+
+升级前先保存需要的贴图并从托盘退出旧版，安装时沿用原目录。贴图的编辑历史仅保留在本次运行中。安装包和便携包均未签名，请对照 SHA256SUMS.txt 核验。Qt Base 源码包供查阅，无需安装。
+
 ## v1.0.0 · 裁云
 
-**[Windows x64 中文安装版](https://github.com/Clouds-Na/C_Screen/releases/download/v1.0.0/C_Screen-Setup-x64.exe)** · [便携版 ZIP](https://github.com/Clouds-Na/C_Screen/releases/download/v1.0.0/C_Screen-Windows-x64.zip)
+**[Windows x64 中文安装版](https://github.com/Clouds-Na/Cloudscreen/releases/download/v1.0.0/C_Screen-Setup-x64.exe)** · [便携版 ZIP](https://github.com/Clouds-Na/Cloudscreen/releases/download/v1.0.0/C_Screen-Windows-x64.zip)
 
 C_Screen 迎来首个 1.0 正式版。新图标「裁云」将云朵轮廓与截图选框结合，统一了程序文件、系统托盘、设置窗口、安装向导和快捷方式的图标。
 
@@ -16,9 +34,9 @@ C_Screen 迎来首个 1.0 正式版。新图标「裁云」将云朵轮廓与截
 
 ## v0.7.0 · 设置中心与截图辅助
 
-**[下载 Windows x64 中文安装版](https://github.com/Clouds-Na/C_Screen/releases/download/v0.7.0/C_Screen-Setup-x64.exe)**。安装向导支持自定义路径、快捷方式和登录自启。主程序与下方便携版相同，任选其一。
+**[下载 Windows x64 中文安装版](https://github.com/Clouds-Na/Cloudscreen/releases/download/v0.7.0/C_Screen-Setup-x64.exe)**。安装向导支持自定义路径、快捷方式和登录自启。主程序与下方便携版相同，任选其一。
 
-**[下载 Windows x64 便携版](https://github.com/Clouds-Na/C_Screen/releases/download/v0.7.0/C_Screen-Windows-x64.zip)**
+**[下载 Windows x64 便携版](https://github.com/Clouds-Na/Cloudscreen/releases/download/v0.7.0/C_Screen-Windows-x64.zip)**
 
 升级前先从托盘退出旧版，完整解压 ZIP 到新目录，双击 `C_Screen.exe`。无需安装 Qt。右键托盘图标打开 **设置**。
 
@@ -32,7 +50,7 @@ C_Screen 迎来首个 1.0 正式版。新图标「裁云」将云朵轮廓与截
 
 ## v0.6.0 · PNG 保存与悬浮贴图
 
-**[下载 Windows x64 便携版](https://github.com/Clouds-Na/C_Screen/releases/download/v0.6.0/C_Screen-Windows-x64.zip)**。升级前请先从托盘退出旧版，再完整解压到新目录并双击 `C_Screen.exe`。
+**[下载 Windows x64 便携版](https://github.com/Clouds-Na/Cloudscreen/releases/download/v0.6.0/C_Screen-Windows-x64.zip)**。升级前请先从托盘退出旧版，再完整解压到新目录并双击 `C_Screen.exe`。
 
 - 点击软盘或按 Ctrl+S 在后台保存 PNG，取消或失败时保留选区和标注。
 - 点击图钉或按 Ctrl+T 将当前选区置顶。托盘菜单支持从剪贴板创建贴图。
@@ -41,7 +59,7 @@ C_Screen 迎来首个 1.0 正式版。新图标「裁云」将云朵轮廓与截
 
 ## v0.5.0 · 标注工具扩展
 
-**[下载 Windows x64 便携版](https://github.com/Clouds-Na/C_Screen/releases/download/v0.5.0/C_Screen-Windows-x64.zip)**。升级前请先从托盘退出旧版，再完整解压到新目录并双击 `C_Screen.exe`。
+**[下载 Windows x64 便携版](https://github.com/Clouds-Na/Cloudscreen/releases/download/v0.5.0/C_Screen-Windows-x64.zip)**。升级前请先从托盘退出旧版，再完整解压到新目录并双击 `C_Screen.exe`。
 
 - 新增马赛克和不透明实心遮盖。遮盖位于普通标注上方，不受橡皮擦影响。
 - 新增中英文多行文字、字号与颜色、拖动移位和双击修改。
@@ -50,7 +68,7 @@ C_Screen 迎来首个 1.0 正式版。新图标「裁云」将云朵轮廓与截
 
 ## v0.4.0 · 图标工具栏与截图标注
 
-**[下载 Windows x64 便携版](https://github.com/Clouds-Na/C_Screen/releases/download/v0.4.0/C_Screen-Windows-x64.zip)**。升级前请先从托盘退出旧版，再完整解压到新目录并双击 `C_Screen.exe`。
+**[下载 Windows x64 便携版](https://github.com/Clouds-Na/Cloudscreen/releases/download/v0.4.0/C_Screen-Windows-x64.zip)**。升级前请先从托盘退出旧版，再完整解压到新目录并双击 `C_Screen.exe`。
 
 **从 v0.2.0 升级请注意**：按 Ctrl+Alt+J 框选后，松开鼠标会保留选区并显示工具栏。可以直接按 Ctrl+C 复制，或先画框、加箭头再复制。
 
@@ -75,7 +93,7 @@ C_Screen 迎来首个 1.0 正式版。新图标「裁云」将云朵轮廓与截
 
 ## v0.2.0 · 托盘常驻与全局快捷键
 
-**[下载 Windows x64 便携版](https://github.com/Clouds-Na/C_Screen/releases/download/v0.2.0/C_Screen-Windows-x64.zip)**，完整解压后双击 `C_Screen.exe`。从 v0.1.0 升级时，请先关闭旧版窗口。
+**[下载 Windows x64 便携版](https://github.com/Clouds-Na/Cloudscreen/releases/download/v0.2.0/C_Screen-Windows-x64.zip)**，完整解压后双击 `C_Screen.exe`。从 v0.1.0 升级时，请先关闭旧版窗口。
 
 启动后不弹出主窗口。按 **Ctrl + Alt + J**，拖动框选，松开后按 **Ctrl + V** 粘贴。按 Esc 或右键可取消。
 
@@ -100,7 +118,7 @@ C_Screen 迎来首个 1.0 正式版。新图标「裁云」将云朵轮廓与截
 
 ### 下载与运行
 
-选择 **[C_Screen-Windows-x64.zip](https://github.com/Clouds-Na/C_Screen/releases/download/v0.1.0/C_Screen-Windows-x64.zip)**，完整解压后双击 **C_Screen.exe**。无需安装 Qt 或开发工具。请保留 DLL 和子目录。
+选择 **[C_Screen-Windows-x64.zip](https://github.com/Clouds-Na/Cloudscreen/releases/download/v0.1.0/C_Screen-Windows-x64.zip)**，完整解压后双击 **C_Screen.exe**。无需安装 Qt 或开发工具。请保留 DLL 和子目录。
 
 ### 本版功能
 

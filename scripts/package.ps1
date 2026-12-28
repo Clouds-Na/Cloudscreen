@@ -1,5 +1,5 @@
 # Run scripts/run.cmd test first. Supply the original Qt Base tar.xz in build/release-input.
-param([string]$OutputDirectory = 'build/release-1.0.0',
+param([string]$OutputDirectory = 'build/release-2.0.0',
       [string]$BuildDirectory = 'build/desktop',
       [switch]$WithInstaller)
 $ErrorActionPreference = 'Stop'
@@ -12,10 +12,13 @@ if ((Get-FileHash $source.FullName).Hash -ne 'cd837bb9fd631e20439a04eaa0c2f252f1
     throw 'Qt Base source checksum mismatch'
 }
 $stage = "build/stage-$([guid]::NewGuid())"
-$folder = "$stage/C_Screen"
+$folder = "$stage/Cloudscreen"
 New-Item -ItemType Directory -Force -Path "$folder/licenses/Qt", $OutputDirectory | Out-Null
-Copy-Item "$BuildDirectory/C_Screen.exe",LICENSE,README.md,THIRD_PARTY.md -Destination $folder
-& "$qt/bin/windeployqt.exe" --release --no-translations --no-opengl-sw --no-system-d3d-compiler --skip-plugin-types generic,iconengines,imageformats,tls,networkinformation "$folder/C_Screen.exe"
+Copy-Item "$BuildDirectory/Cloudscreen.exe",LICENSE,README.md,THIRD_PARTY.md -Destination $folder
+New-Item -ItemType Directory -Path "$folder/docs","$folder/resources" | Out-Null
+Copy-Item docs/capture.png,docs/settings.png,docs/pins.png -Destination "$folder/docs"
+Copy-Item resources/C_Screen.svg -Destination "$folder/resources"
+& "$qt/bin/windeployqt.exe" --release --no-translations --no-opengl-sw --no-system-d3d-compiler --skip-plugin-types generic,iconengines,imageformats,tls,networkinformation "$folder/Cloudscreen.exe"
 if ($LASTEXITCODE) { throw 'Qt deployment failed' }
 Copy-Item "$gcc/licenses/gcc","$gcc/licenses/winpthreads" -Destination "$folder/licenses" -Recurse
 Copy-Item "$qt/sbom/qtbase-6.12.1.spdx" "$folder/licenses/Qt"
@@ -24,7 +27,7 @@ if ($LASTEXITCODE) { throw 'Qt license extraction failed' }
 foreach ($file in 'licenses/Qt/LICENSES/LGPL-3.0-only.txt','licenses/Qt/LICENSES/GPL-3.0-only.txt','platforms/qwindows.dll','Qt6Widgets.dll','libstdc++-6.dll','libwinpthread-1.dll','libgcc_s_seh-1.dll') {
     if (!(Test-Path "$folder/$file")) { throw "Missing $file" }
 }
-$zip = Join-Path $OutputDirectory 'C_Screen-Windows-x64.zip'
+$zip = Join-Path $OutputDirectory 'Cloudscreen-Windows-x64.zip'
 Compress-Archive -Path $folder -DestinationPath $zip -Force
 Get-FileHash -Path $zip,$source.FullName | ForEach-Object {
     "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"

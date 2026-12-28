@@ -1,16 +1,25 @@
 #pragma once
 #include <QWidget>
-#include <QImage>
+#include "../core/Editor.h"
 
 class PinWindow final : public QWidget {
     Q_OBJECT
 public:
     explicit PinWindow(QImage image);
-    const QImage &image() const { return source; }
+    explicit PinWindow(PinDocument document);
+    const QImage &image() const { return document.image; }
+    const PinDocument &content() const { return document; }
+    void commit(PinDocument next);
     void present(QRect area, QPoint origin, bool center);
     void saveFinished(const QString &error);
-    void setBehavior(int opacity,int step,bool copyOnDouble);
+    void setBehavior(int opacity,int step,bool copyOnDouble,bool editOnDouble=false);
+    ~PinWindow() override;
+    void setInputOptions(bool allow,bool right);
+    void setThrough(bool enabled);
+    bool through() const {return windowFlags().testFlag(Qt::WindowTransparentForInput);}
 signals:
+    void editRequested();
+    void throughChanged();
     void saveRequested();
     void copyRequested();
 private:
@@ -25,10 +34,11 @@ private:
     void keyPressEvent(QKeyEvent *) override;
     void contextMenuEvent(QContextMenuEvent *) override;
     void closeEvent(QCloseEvent *) override;
-    const QImage source;
+    PinDocument document;
     QPoint offset;
     qreal zoom=1;
     qreal zoomStep=.2;
-    bool doubleCopies=false;
+    bool doubleCopies=false,doubleEdits=false;
+    bool allowThrough=false, rightRestore=true;
     bool saving=false;
 };

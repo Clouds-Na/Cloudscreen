@@ -100,15 +100,15 @@ int main(int argc,char **argv)
     CHECK(s.login.state()==LoginStart::Off);
     auto fields=window->findChildren<QKeySequenceEdit*>();
     CHECK(fields.size()==ActionCount);
-    fields[0]->setKeySequence(QKeySequence("Ctrl+Alt+J"));
-    CHECK(menu->findChild<QAction*>("quick")->text().contains("Ctrl+Alt+J"));
-    fields[1]->setKeySequence(QKeySequence("Ctrl+Alt+J"));
+    fields[0]->setKeySequence(QKeySequence("Ctrl+Alt+A"));
+    CHECK(menu->findChild<QAction*>("quick")->text().contains("Ctrl+Alt+A"));
+    fields[1]->setKeySequence(QKeySequence("Ctrl+Alt+A"));
     CHECK(fields[1]->keySequence().isEmpty() && !window->findChild<QLabel*>("conflict")->isHidden());
     fields[1]->setKeySequence(QKeySequence("F12"));
     CHECK(s.get().keys[1].isEmpty() && fields[1]->keySequence().isEmpty());
     CHECK(!window->findChild<QLabel*>("conflict")->isHidden());
     auto p=s.get();
-    p.keys[0]=QKeySequence("Ctrl+Alt+J");p.keys[1]=p.keys[0];
+    p.keys[0]=QKeySequence("Ctrl+Alt+A");p.keys[1]=p.keys[0];
     CHECK(!s.apply(p).isEmpty());
     window->close();
     auto drag=[&]()->Overlay*{
@@ -131,8 +131,8 @@ int main(int argc,char **argv)
     CHECK(restart.get().color==QColor("#2563eb") && restart.get().fontSize==42 && restart.get().width==7);
     p=s.get(); p.quick=false;p.rememberSize=false;
     CHECK(s.apply(p).isEmpty());
-    CHECK(menu->findChild<QAction*>("capture")->text().contains("Ctrl+Alt+J"));
-    CHECK(!menu->findChild<QAction*>("quick")->text().contains("Ctrl+Alt+J"));
+    CHECK(menu->findChild<QAction*>("capture")->text().contains("Ctrl+Alt+A"));
+    CHECK(!menu->findChild<QAction*>("quick")->text().contains("Ctrl+Alt+A"));
     icon->activated(QSystemTrayIcon::Trigger);
     v=drag();CHECK(v && session.busy());
     bar=v->findChild<EditorBar*>();

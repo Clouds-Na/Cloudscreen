@@ -56,7 +56,7 @@ static int foregroundFixture()
     for (int key : {VK_CONTROL,VK_MENU,VK_SHIFT,VK_LWIN,VK_RWIN,0x4a})
         CHECK(!(GetAsyncKeyState(key)&0x8000));
     INPUT keys[6]{};
-    WORD sequence[] = {VK_CONTROL,VK_MENU,'J','J',VK_MENU,VK_CONTROL};
+    WORD sequence[] = {VK_CONTROL,VK_MENU,'A','A',VK_MENU,VK_CONTROL};
     for(int i=0;i<6;++i) {
         keys[i].type=INPUT_KEYBOARD;
         keys[i].ki.wVk=sequence[i];
@@ -105,7 +105,7 @@ static int desktopChecks(QApplication &app)
 
     // Occupy the shortcut under another ID. An unrelated owner's binding is never removed.
     constexpr int blocker=0x1274;
-    const bool ownBlocker=RegisterHotKey(nullptr,blocker,MOD_ALT|MOD_CONTROL|MOD_NOREPEAT,'J');
+    const bool ownBlocker=RegisterHotKey(nullptr,blocker,MOD_ALT|MOD_CONTROL|MOD_NOREPEAT,'A');
     CHECK(ownBlocker || GetLastError()==ERROR_HOTKEY_ALREADY_REGISTERED);
     int grabs=0,writes=0;
     CaptureSession session([&](QScreen *s){++grabs;return pattern(s);},
@@ -136,12 +136,12 @@ static int desktopChecks(QApplication &app)
     CHECK(UnregisterHotKey(nullptr,blocker));
     retry->trigger();
     CHECK(!retry->isVisible());
-    CHECK(!RegisterHotKey(nullptr,blocker,MOD_CONTROL|MOD_ALT,'J'));
+    CHECK(!RegisterHotKey(nullptr,blocker,MOD_CONTROL|MOD_ALT,'A'));
     puts("Conflict fallback, tray menu, cancellation, retry passed");
 
     for(int i=0;i<5;++i)
         CHECK(PostThreadMessageW(GetCurrentThreadId(),WM_HOTKEY,GlobalHotkey::Id,
-                                 MAKELPARAM(MOD_CONTROL|MOD_ALT,'J')));
+                                 MAKELPARAM(MOD_CONTROL|MOD_ALT,'A')));
     CHECK(QTest::qWaitFor([]{return visibleOverlay()!=nullptr;},2000));
     QTest::qWait(100);
     CHECK(grabs==2);
@@ -159,7 +159,7 @@ static int desktopChecks(QApplication &app)
     QTimer::singleShot(1500,&app,[&app]{app.exit(2);});
     CHECK(app.exec()==0);
     CHECK(!tray->isVisible() && !session.busy() && grabs==2);
-    CHECK(RegisterHotKey(nullptr,blocker,MOD_ALT|MOD_CONTROL,'J'));
+    CHECK(RegisterHotKey(nullptr,blocker,MOD_ALT|MOD_CONTROL,'A'));
     CHECK(UnregisterHotKey(nullptr,blocker));
     puts("Quit canceled pending capture and released shortcut");
     return 0;

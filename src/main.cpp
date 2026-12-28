@@ -6,13 +6,13 @@
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
-    app.setApplicationName("C_Screen");
+    app.setApplicationName("Cloudscreen");
     app.setApplicationVersion(C_SCREEN_BASE_VERSION);
     const bool smoke = app.arguments().contains("--smoke-test");
     const bool atLogin = !smoke && app.arguments().contains("--autostart");
     InstanceGuard guard(smoke ? "CloudsNa.C_Screen.Smoke" : "CloudsNa.C_Screen");
     if (!guard.valid()) {
-        QMessageBox::critical(nullptr, "C_Screen", "无法检查程序运行状态，请重试。");
+        QMessageBox::critical(nullptr, "Cloudscreen", "无法检查程序运行状态，请重试。");
         return 1;
     }
     if (guard.duplicate()) return smoke ? 1 : 0;

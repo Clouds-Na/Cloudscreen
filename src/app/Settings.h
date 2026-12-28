@@ -6,6 +6,7 @@
 
 struct Preferences {
     bool quick=false;
+    bool screenWidth=false, allowThrough=false, rightRestore=true;
     Action trayClick=DefaultCapture;
     bool showDimensions=true;
     bool includeCursor=false;
@@ -20,13 +21,13 @@ struct Preferences {
     QColor defaultColor=QColor("#eb414e");
     int mosaic=16;
     int pinOpacity=100, zoomStep=20;
-    bool doubleClickCopies=false;
+    bool doubleClickCopies=false, doubleClickEdits=false;
     bool autoSave=false,copyAfterSave=false;
     bool rememberColor=true, rememberWidth=true, rememberSize=true, rememberFolder=true;
     QColor color=QColor("#eb414e");
     int width=4, fontSize=28;
     QString folder,lastFolder;
-    Shortcuts keys={QKeySequence("Ctrl+Alt+J"),{},{},QKeySequence("Ctrl+Alt+K")};
+    Shortcuts keys={QKeySequence("Ctrl+Alt+A"),{},{},QKeySequence("Ctrl+Alt+K")};
 };
 
 class Settings final : public QObject {

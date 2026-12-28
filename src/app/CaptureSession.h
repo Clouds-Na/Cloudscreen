@@ -8,6 +8,7 @@
 #include <QTimer>
 class Overlay;
 class PinWindow;
+struct PinDocument;
 
 class CaptureSession final : public QObject {
     Q_OBJECT
@@ -21,6 +22,8 @@ public:
     void stop();
     bool pinClipboard();
     void togglePins();
+    bool hasThroughPins() const;
+    void restoreInput();
     bool pinsHidden() const { return !hiddenPins.isEmpty(); }
     void setSettings(class Settings *prefs);
 signals:
@@ -28,7 +31,9 @@ signals:
     void outputWarning(QString message);
     void pinsChanged();
 private:
-    bool pin(QImage image,QPoint origin,bool center);
+    PinWindow *pin(PinDocument document,QPoint origin,bool center);
+    void reedit(PinWindow *window);
+    void bindPreferences(Overlay *view);
     PngSaver saver;
     Settings *settings=nullptr;
     QSet<PinWindow*> pins;

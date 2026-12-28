@@ -28,7 +28,7 @@ QString Settings::defaultPath()
 {
     const auto portable=QCoreApplication::applicationDirPath()+"/settings.json";
     if(QFileInfo::exists(portable))return portable;
-    return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)+"/settings.json";
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)+"/C_Screen/settings.json";
 }
 
 void Settings::load()
@@ -67,11 +67,15 @@ void Settings::load()
     p.doubleCopy=capture.value("doubleCopy").toBool(true);
     p.shadeTransparency=qBound(0,capture.value("shadeTransparency").toInt(50),100);
     const auto pin=original.value("pin").toObject();
+    p.allowThrough=pin.value("allowThrough").toBool(false);
+    p.rightRestore=pin.value("rightRestore").toBool(true);
     p.pinOpacity=qBound(10,pin.value("opacity").toInt(100),100);
     int step=pin.value("zoomStep").toInt();
     if(QList<int>{5,10,15,20,25,50}.contains(step))p.zoomStep=step;
-    p.doubleClickCopies=pin.value("doubleClickCopies").toBool(false);
+    p.doubleClickEdits=pin.value("doubleClickEdits").toBool(false);
+    p.doubleClickCopies=!p.doubleClickEdits && pin.value("doubleClickCopies").toBool(false);
     const auto style=original.value("annotation").toObject();
+    p.screenWidth=style.value("screenWidth").toBool(false);
     p.rememberTool=style.value("rememberTool").toBool(false);
     auto tool=style.value("lastTool").toString();
     if(p.rememberTool && tools.contains(tool))p.lastTool=tool;
@@ -124,9 +128,12 @@ QString Settings::write(const Preferences &p)
     capture["shadeTransparency"]=p.shadeTransparency;
     doc["capture"]=capture;
     auto pin=doc.value("pin").toObject();
+    pin["allowThrough"]=p.allowThrough;
+    pin["rightRestore"]=p.rightRestore;
     pin["opacity"]=p.pinOpacity;
     pin["zoomStep"]=p.zoomStep;
     pin["doubleClickCopies"]=p.doubleClickCopies;
+    pin["doubleClickEdits"]=p.doubleClickEdits;
     doc["pin"]=pin;
     auto keys=doc.value("hotkeys").toObject();
     for(int i=0;i<ActionCount;i++)keys[names[i]]=p.keys[i].toString(QKeySequence::PortableText);
@@ -137,6 +144,7 @@ QString Settings::write(const Preferences &p)
     style["defaultColor"]=p.defaultColor.name();
     style["mosaic"]=p.mosaic;
     style["rememberColor"]=p.rememberColor;
+    style["screenWidth"]=p.screenWidth;
     style["rememberWidth"]=p.rememberWidth;
     style["rememberSize"]=p.rememberSize;
     style["color"]=p.color.name();

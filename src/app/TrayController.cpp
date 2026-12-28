@@ -20,7 +20,14 @@ TrayController::TrayController(CaptureSession &s,Settings *config)
     togglePins=menu.addAction("隐藏全部贴图");
     togglePins->setObjectName("togglePins");
     connect(togglePins,&QAction::triggered,this,[this]{trigger(TogglePins,true);});
-    connect(&session,&CaptureSession::pinsChanged,this,&TrayController::refreshMenu);
+    auto *restore=menu.addAction("关闭所有贴图的鼠标穿透");
+    restore->setObjectName("restorePinInput");
+    restore->setVisible(session.hasThroughPins());
+    connect(restore,&QAction::triggered,&session,&CaptureSession::restoreInput);
+    connect(&session,&CaptureSession::pinsChanged,this,[this,restore]{
+        restore->setVisible(session.hasThroughPins());
+        refreshMenu();
+    });
     connect(&session,&CaptureSession::outputWarning,this,[this](QString message){notify(message,true);});
     retryAction = menu.addAction("重试未注册的快捷键");
     menu.addSeparator();
@@ -32,11 +39,11 @@ TrayController::TrayController(CaptureSession &s,Settings *config)
     preferencesAction=menu.addAction(SettingsWindow::iconFor(0),"设置…");
     preferencesAction->setObjectName("settings");
     connect(preferencesAction,&QAction::triggered,this,[showSettings]{showSettings(0);});
-    auto *about=menu.addAction(SettingsWindow::iconFor(SettingsWindow::About),"关于 C_Screen");
+    auto *about=menu.addAction(SettingsWindow::iconFor(SettingsWindow::About),"关于 Cloudscreen");
     about->setObjectName("about");
     connect(about,&QAction::triggered,this,[showSettings]{showSettings(SettingsWindow::About);});
     menu.addSeparator();
-    auto *quit = menu.addAction("退出 C_Screen");
+    auto *quit = menu.addAction("退出 Cloudscreen");
     captureAction->setObjectName("capture");
     retryAction->setObjectName("retry");
     quit->setObjectName("quit");
@@ -80,6 +87,11 @@ void TrayController::start(bool trayAvailable)
         fallback->status.setText("系统托盘不可用，请使用窗口截图。");
         auto *button=new QPushButton("设置…");
         fallback->layout()->addWidget(button);
+        auto *restore=new QPushButton("关闭贴图鼠标穿透");
+        fallback->layout()->addWidget(restore);
+        restore->setVisible(session.hasThroughPins());
+        connect(&session,&CaptureSession::pinsChanged,restore,[this,restore]{restore->setVisible(session.hasThroughPins());});
+        connect(restore,&QPushButton::clicked,&session,&CaptureSession::restoreInput);
         connect(button,&QPushButton::clicked,preferencesAction,&QAction::trigger);
         fallback->show();
         if(prefs)updateHotkey();
@@ -92,10 +104,10 @@ void TrayController::start(bool trayAvailable)
 
 void TrayController::updateHotkey()
 {
-    auto error=prefs?prefs->retry():hotkey.bindAvailable(Shortcuts{QKeySequence("Ctrl+Alt+J")});
+    auto error=prefs?prefs->retry():hotkey.bindAvailable(Shortcuts{QKeySequence("Ctrl+Alt+A")});
     refreshMenu();
     if(!error.isEmpty()){
-        tray.setToolTip("C_Screen · "+error);
+        tray.setToolTip("Cloudscreen · "+error);
         notify(error+"。仍可从托盘操作。",true);
     }
 }
@@ -115,12 +127,12 @@ void TrayController::refreshMenu()
     quick->setText(display("快速截图 · 松手复制",QuickCapture));
     pin->setText(display("从剪贴板贴图",PinClipboard));
     togglePins->setText(display(session.pinsHidden()?"恢复隐藏的贴图":"隐藏全部贴图",TogglePins));
-    auto wanted=prefs?prefs->get().keys:Shortcuts{QKeySequence("Ctrl+Alt+J")};
+    auto wanted=prefs?prefs->get().keys:Shortcuts{QKeySequence("Ctrl+Alt+A")};
     retryAction->setVisible(wanted!=keys);
     auto mode=fast?QString("快速截图"):QString("截图并编辑");
     auto left=prefs?prefs->get().trayClick:DefaultCapture;
     QString leftText=left==DefaultCapture?mode:(left==QuickCapture?"快速截图":"截图并编辑");
-    auto tip="C_Screen · 左键"+leftText+"，右键打开菜单";
+    auto tip="Cloudscreen · 左键"+leftText+"，右键打开菜单";
     if(!keys[DefaultCapture].isEmpty())tip+="\n"+keys[DefaultCapture].toString()+" · "+mode;
     tray.setToolTip(tip);
     if(fallback)fallback->startButton.setText(mode);
@@ -149,7 +161,7 @@ void TrayController::request(bool fromTray, bool quick)
 void TrayController::notify(const QString &text, bool warning)
 {
     if(fallback){fallback->status.setText(text);return;}
-    tray.showMessage("C_Screen", text, warning ? QSystemTrayIcon::Warning
+    tray.showMessage("Cloudscreen", text, warning ? QSystemTrayIcon::Warning
                                             : QSystemTrayIcon::Information, 3000);
 }
 
