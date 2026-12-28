@@ -2,6 +2,8 @@
 
 ## v0.7.0 · 设置中心与截图辅助
 
+**[下载 Windows x64 中文安装版](https://github.com/Clouds-Na/C_Screen/releases/download/v0.7.0/C_Screen-Setup-x64.exe)**。安装向导支持自定义路径、快捷方式和登录自启。主程序与下方便携版相同，任选其一。
+
 **[下载 Windows x64 便携版](https://github.com/Clouds-Na/C_Screen/releases/download/v0.7.0/C_Screen-Windows-x64.zip)**
 
 升级前先从托盘退出旧版，完整解压 ZIP 到新目录，双击 `C_Screen.exe`。无需安装 Qt。右键托盘图标打开 **设置**。

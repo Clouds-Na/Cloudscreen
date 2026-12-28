@@ -2,14 +2,16 @@
 
 Windows 主屏区域截图工具。框选一段报错，用矩形圈出重点、用箭头指出位置，再复制到聊天框或文档。
 
-**[下载 Windows x64 便携版](https://github.com/Clouds-Na/C_Screen/releases/latest/download/C_Screen-Windows-x64.zip)** · [版本记录](https://github.com/Clouds-Na/C_Screen/releases) · [反馈问题](https://github.com/Clouds-Na/C_Screen/issues)
+**[下载 Windows x64 安装版](https://github.com/Clouds-Na/C_Screen/releases/latest/download/C_Screen-Setup-x64.exe)** · [便携版 ZIP](https://github.com/Clouds-Na/C_Screen/releases/latest/download/C_Screen-Windows-x64.zip) · [版本记录](https://github.com/Clouds-Na/C_Screen/releases) · [反馈问题](https://github.com/Clouds-Na/C_Screen/issues)
 
 ## 使用方法
 
 **v0.7.0** 新增设置中心、自动选窗和像素放大镜。升级前请先从系统托盘退出旧版。
 
-1. 将 ZIP **完整解压**到任意可写目录，保留同目录的 DLL 和 `platforms` 等子目录。无需安装 Qt。
-2. 双击 `C_Screen.exe`。程序常驻系统托盘，默认不打开窗口。按 **Ctrl + Alt + J** 或左键点击蓝色取景框图标，主屏画面随即冻结。
+1. 两种版本任选一种，均无需安装 Qt。
+   - **安装版**运行 `C_Screen-Setup-x64.exe`，按中文向导选择当前用户的安装目录、开始菜单、桌面快捷方式和登录自启。若便携版已开自启，先在旧版关闭自启。升级请沿用原目录。
+   - **便携版**将 ZIP 完整解压到单独的可写目录，保留 DLL 和 `platforms` 等子目录，双击 `C_Screen.exe`。
+2. 程序常驻系统托盘，默认不打开窗口。按 **Ctrl + Alt + J** 或左键点击蓝色取景框图标，主屏画面随即冻结。
 3. 按住鼠标左键拖动，松开后出现图标工具栏。点击蓝色双页图标或按 **Ctrl + C** 直接复制，也可以先标注。
 4. 切换到支持图片的应用，按 **Ctrl + V** 粘贴。需要松手即复制时，从托盘右键菜单选择 **快速截图**。
 
@@ -70,7 +72,9 @@ Windows 主屏区域截图工具。框选一段报错，用矩形圈出重点、
 
 程序只在本机处理截图，不上传图片。自动保存默认关闭，开启后快速截图或编辑复制成功时会在默认目录保存 PNG。复制成功会替换系统剪贴板的当前内容。Windows 剪贴板历史和同步取决于系统设置。
 
-便携版未签名。可用 PowerShell 运行 `Get-FileHash .\C_Screen-Windows-x64.zip -Algorithm SHA256`，对照同一 Release 的 `SHA256SUMS.txt`。移除程序前请先关闭开机自启，再退出并删除解压目录。设置默认保存在 `%APPDATA%\C_Screen\settings.json`，若程序目录已有 `settings.json` 则优先使用它。
+安装版和便携版均未做代码签名。可用 PowerShell 运行 `Get-FileHash .\C_Screen-Setup-x64.exe -Algorithm SHA256`，对照同一 Release 的 `SHA256SUMS.txt`。验证便携版时换成 ZIP 文件名。
+
+移除前先从托盘退出。安装版可在 Windows「已安装的应用」中卸载，默认保留设置。便携版请先关闭开机自启，再退出并删除解压目录。两版默认共用 `%APPDATA%\C_Screen\settings.json`，若程序目录已有 `settings.json` 则优先使用它。
 
 ## 从源码构建
 
@@ -86,6 +90,10 @@ $env:GCC_ROOT = 'D:\Tool\GCC\mingw1510_64'
 ```
 
 常规测试使用离屏环境，覆盖应用启动、框选、复制粘贴、取消、错误恢复和退出清理，不改写桌面剪贴板。生成文件位于 `build/desktop`。
+
+### 构建安装包
+
+完成上述测试后，将 Qt Base 6.12.1 原始源码压缩包放入 `build/release-input`，安装 Inno Setup 7（含简体中文语言文件）。运行 `.\scripts\package.ps1 -WithInstaller` 同时生成安装版、便携版及校验文件。已有便携包和校验文件时可单独运行 `.\scripts\build-installer.ps1`，通过 `-Compiler` 指定 ISCC.exe 的路径。默认使用 `D:\Tool\InnoSetup\7\ISCC.exe`。
 
 ### 可选性能测试
 

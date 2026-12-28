@@ -1,6 +1,7 @@
 # Run scripts/run.cmd test first. Supply the original Qt Base tar.xz in build/release-input.
 param([string]$OutputDirectory = 'build/release-0.7.0',
-      [string]$BuildDirectory = 'build/desktop')
+      [string]$BuildDirectory = 'build/desktop',
+      [switch]$WithInstaller)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 $qt = if ($env:QT_ROOT) { $env:QT_ROOT } else { 'D:\Tool\Qt\6.12.1\mingw_64' }
@@ -28,3 +29,6 @@ Compress-Archive -Path $folder -DestinationPath $zip -Force
 Get-FileHash -Path $zip,$source.FullName | ForEach-Object {
     "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"
 } | Set-Content -Encoding ascii (Join-Path $OutputDirectory 'SHA256SUMS.txt')
+if ($WithInstaller) {
+    & "$PSScriptRoot/build-installer.ps1" -OutputDirectory $OutputDirectory
+}
