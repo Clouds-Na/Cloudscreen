@@ -1,64 +1,59 @@
 #include "TrayController.h"
 #include <QApplication>
-#include <QPainter>
+#include <QLayout>
+#include "../ui/AppIcon.h"
 
-static QIcon trayIcon()
+TrayController::TrayController(CaptureSession &s,Settings *config)
+    : session(s),prefs(config),hotkey(config?config->hotkeys:testKeys)
 {
-    QIcon icon;
-    for (int size : {16, 20, 24, 32, 48, 64}) {
-        QPixmap image(size, size);
-        image.fill(Qt::transparent);
-        QPainter p(&image);
-        p.setRenderHint(QPainter::Antialiasing);
-        p.scale(size / 32., size / 32.);
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor("#1454c2"));
-        p.drawRoundedRect(QRectF(0,0,32,32), 8, 8);
-        p.setPen(QPen(Qt::white, 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        p.setBrush(Qt::NoBrush);
-        for (int i=0; i<4; ++i) {
-            p.drawLine(7, 12, 7, 7);
-            p.drawLine(7, 7, 12, 7);
-            p.translate(32,0);
-            p.rotate(90);
-        }
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor("#65f5d3"));
-        p.drawEllipse(QPointF(16,16), 3.5, 3.5);
-        p.end();
-        icon.addPixmap(image);
-    }
-    return icon;
-}
-
-TrayController::TrayController(CaptureSession &s) : session(s)
-{
+    session.setSettings(prefs);
     tray.setParent(this);
-    tray.setIcon(trayIcon());
+    tray.setIcon(appIcon());
     tray.setContextMenu(&menu);
     captureAction = menu.addAction("截图");
-    auto *quick = menu.addAction("快速截图 · 松手复制");
+    quick = menu.addAction("快速截图 · 松手复制");
     quick->setObjectName("quick");
-    connect(quick,&QAction::triggered,this,[this]{request(true,true);});
-    auto *pin=menu.addAction("从剪贴板贴图");
+    connect(quick,&QAction::triggered,this,[this]{trigger(QuickCapture,true);});
+    pin=menu.addAction("从剪贴板贴图");
     pin->setObjectName("pinClipboard");
-    connect(pin,&QAction::triggered,this,[this]{
-        if (!stopped && !session.busy() && !session.pinClipboard())
-            notify("未读到图片，请先复制图片再试。",true);
-    });
-    retryAction = menu.addAction("重新注册 Ctrl+Alt+J");
+    connect(pin,&QAction::triggered,this,[this]{trigger(PinClipboard,true);});
+    togglePins=menu.addAction("隐藏全部贴图");
+    togglePins->setObjectName("togglePins");
+    connect(togglePins,&QAction::triggered,this,[this]{trigger(TogglePins,true);});
+    connect(&session,&CaptureSession::pinsChanged,this,&TrayController::refreshMenu);
+    connect(&session,&CaptureSession::outputWarning,this,[this](QString message){notify(message,true);});
+    retryAction = menu.addAction("重试未注册的快捷键");
+    menu.addSeparator();
+    auto showSettings=[this](int page){
+        if (stopped || session.busy()) return;
+        if (!settings) settings=std::make_unique<SettingsWindow>(prefs);
+        settings->openPage(page);
+    };
+    preferencesAction=menu.addAction(SettingsWindow::iconFor(0),"设置…");
+    preferencesAction->setObjectName("settings");
+    connect(preferencesAction,&QAction::triggered,this,[showSettings]{showSettings(0);});
+    auto *about=menu.addAction(SettingsWindow::iconFor(SettingsWindow::About),"关于 C_Screen");
+    about->setObjectName("about");
+    connect(about,&QAction::triggered,this,[showSettings]{showSettings(SettingsWindow::About);});
     menu.addSeparator();
     auto *quit = menu.addAction("退出 C_Screen");
     captureAction->setObjectName("capture");
     retryAction->setObjectName("retry");
     quit->setObjectName("quit");
     connect(quit, &QAction::triggered, qApp, &QApplication::quit);
-    connect(captureAction, &QAction::triggered, this, [this]{ request(true); });
+    connect(captureAction, &QAction::triggered, this, [this]{ trigger(EditCapture,true); });
     connect(retryAction, &QAction::triggered, this, [this]{ updateHotkey(); });
     connect(&tray, &QSystemTrayIcon::activated, this, [this](auto reason) {
-        if (reason == QSystemTrayIcon::Trigger) request(true);
+        if (reason == QSystemTrayIcon::Trigger) trigger(prefs?prefs->get().trayClick:DefaultCapture,true);
     });
-    connect(&hotkey, &GlobalHotkey::requested, this, [this]{ request(false); });
+    connect(&hotkey,&GlobalHotkey::requested,this,[this](Action action){
+        if(settings && settings->recordShortcut(hotkey.active()[action]))return;
+        trigger(action,false);
+    });
+    if(prefs){
+        connect(prefs,&Settings::changed,this,&TrayController::refreshMenu);
+        connect(prefs,&Settings::failure,this,[this](QString message){notify(message,true);});
+    }
     connect(&session, &CaptureSession::completed, this, [this](const QString &text, bool error) {
         if (stopped) return;
         if (fallback) {
@@ -81,22 +76,65 @@ void TrayController::start(bool trayAvailable)
     if (!usingTray) {
         fallback = std::make_unique<TestWindow>();
         fallback->setWindowIcon(tray.icon());
-        connect(&fallback->startButton, &QPushButton::clicked, this, [this]{ request(false); });
+        connect(&fallback->startButton, &QPushButton::clicked, this, [this]{ trigger(DefaultCapture,false); });
         fallback->status.setText("系统托盘不可用，请使用窗口截图。");
+        auto *button=new QPushButton("设置…");
+        fallback->layout()->addWidget(button);
+        connect(button,&QPushButton::clicked,preferencesAction,&QAction::trigger);
         fallback->show();
+        if(prefs)updateHotkey();
         return;
     }
     tray.show();
+    if(prefs && !prefs->loadWarning().isEmpty())notify(prefs->loadWarning(),true);
     updateHotkey();
 }
 
 void TrayController::updateHotkey()
 {
-    const bool ok = hotkey.bind();
-    captureAction->setText(ok ? "截图并编辑\tCtrl+Alt+J" : "截图并编辑");
-    retryAction->setVisible(!ok);
-    tray.setToolTip("C_Screen · " + hotkey.description() + "\n左键截图 · 右键菜单");
-    if (!ok) notify(hotkey.description() + "。可左键点击图标截图，或右键重新注册。", true);
+    auto error=prefs?prefs->retry():hotkey.bindAvailable(Shortcuts{QKeySequence("Ctrl+Alt+J")});
+    refreshMenu();
+    if(!error.isEmpty()){
+        tray.setToolTip("C_Screen · "+error);
+        notify(error+"。仍可从托盘操作。",true);
+    }
+}
+
+void TrayController::refreshMenu()
+{
+    const bool fast=prefs && prefs->get().quick;
+    const auto keys=hotkey.active();
+    auto display=[&](QString label,Action action){
+        QStringList shortcuts;
+        if(action==(fast?QuickCapture:EditCapture) && !keys[DefaultCapture].isEmpty())
+            shortcuts<<keys[DefaultCapture].toString();
+        if(!keys[action].isEmpty())shortcuts<<keys[action].toString();
+        return shortcuts.isEmpty()?label:label+"\t"+shortcuts.join(" / ");
+    };
+    captureAction->setText(display("截图并编辑",EditCapture));
+    quick->setText(display("快速截图 · 松手复制",QuickCapture));
+    pin->setText(display("从剪贴板贴图",PinClipboard));
+    togglePins->setText(display(session.pinsHidden()?"恢复隐藏的贴图":"隐藏全部贴图",TogglePins));
+    auto wanted=prefs?prefs->get().keys:Shortcuts{QKeySequence("Ctrl+Alt+J")};
+    retryAction->setVisible(wanted!=keys);
+    auto mode=fast?QString("快速截图"):QString("截图并编辑");
+    auto left=prefs?prefs->get().trayClick:DefaultCapture;
+    QString leftText=left==DefaultCapture?mode:(left==QuickCapture?"快速截图":"截图并编辑");
+    auto tip="C_Screen · 左键"+leftText+"，右键打开菜单";
+    if(!keys[DefaultCapture].isEmpty())tip+="\n"+keys[DefaultCapture].toString()+" · "+mode;
+    tray.setToolTip(tip);
+    if(fallback)fallback->startButton.setText(mode);
+}
+
+void TrayController::trigger(Action action,bool fromTray)
+{
+    if(stopped || session.busy() || QApplication::activeModalWidget())return;
+    if(action==TogglePins){session.togglePins();return;}
+    if(action==PinClipboard){
+        if(!session.pinClipboard())notify("未读到图片，请先复制图片再试。",true);
+        return;
+    }
+    request(fromTray,action==QuickCapture || (action==DefaultCapture && prefs && prefs->get().quick));
 }
 
 void TrayController::request(bool fromTray, bool quick)
@@ -110,6 +148,7 @@ void TrayController::request(bool fromTray, bool quick)
 
 void TrayController::notify(const QString &text, bool warning)
 {
+    if(fallback){fallback->status.setText(text);return;}
     tray.showMessage("C_Screen", text, warning ? QSystemTrayIcon::Warning
                                             : QSystemTrayIcon::Information, 3000);
 }
@@ -117,7 +156,7 @@ void TrayController::notify(const QString &text, bool warning)
 void TrayController::remind()
 {
     if (stopped || session.busy()) return;
-    if (usingTray) notify("已在后台运行。左键截图，右键退出。\n" + hotkey.description(), false);
+    if (usingTray) notify("已在后台运行。左键截图，右键退出。\n" + tray.toolTip(), false);
     else {
         fallback->showNormal();
         fallback->raise();
@@ -138,5 +177,6 @@ void TrayController::shutdown()
     session.stop();
     menu.hide();
     tray.hide();
+    if (settings) settings->hide();
     if (fallback) fallback->hide();
 }

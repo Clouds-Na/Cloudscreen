@@ -1,5 +1,6 @@
 # Run scripts/run.cmd test first. Supply the original Qt Base tar.xz in build/release-input.
-param([string]$OutputDirectory = 'build/release-0.6.0')
+param([string]$OutputDirectory = 'build/release-0.7.0',
+      [string]$BuildDirectory = 'build/desktop')
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 $qt = if ($env:QT_ROOT) { $env:QT_ROOT } else { 'D:\Tool\Qt\6.12.1\mingw_64' }
@@ -12,7 +13,7 @@ if ((Get-FileHash $source.FullName).Hash -ne 'cd837bb9fd631e20439a04eaa0c2f252f1
 $stage = "build/stage-$([guid]::NewGuid())"
 $folder = "$stage/C_Screen"
 New-Item -ItemType Directory -Force -Path "$folder/licenses/Qt", $OutputDirectory | Out-Null
-Copy-Item build/desktop/C_Screen.exe,LICENSE,README.md,THIRD_PARTY.md -Destination $folder
+Copy-Item "$BuildDirectory/C_Screen.exe",LICENSE,README.md,THIRD_PARTY.md -Destination $folder
 & "$qt/bin/windeployqt.exe" --release --no-translations --no-opengl-sw --no-system-d3d-compiler --skip-plugin-types generic,iconengines,imageformats,tls,networkinformation "$folder/C_Screen.exe"
 if ($LASTEXITCODE) { throw 'Qt deployment failed' }
 Copy-Item "$gcc/licenses/gcc","$gcc/licenses/winpthreads" -Destination "$folder/licenses" -Recurse

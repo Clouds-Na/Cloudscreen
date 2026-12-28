@@ -9,6 +9,7 @@ public:
     const QImage &image() const { return source; }
     void present(QRect area, QPoint origin, bool center);
     void saveFinished(const QString &error);
+    void setBehavior(int opacity,int step,bool copyOnDouble);
 signals:
     void saveRequested();
     void copyRequested();
@@ -27,5 +28,7 @@ private:
     const QImage source;
     QPoint offset;
     qreal zoom=1;
+    qreal zoomStep=.2;
+    bool doubleCopies=false;
     bool saving=false;
 };

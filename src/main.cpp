@@ -7,8 +7,9 @@ int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
     app.setApplicationName("C_Screen");
-    app.setApplicationVersion("0.6.0");
+    app.setApplicationVersion(C_SCREEN_BASE_VERSION);
     const bool smoke = app.arguments().contains("--smoke-test");
+    const bool atLogin = !smoke && app.arguments().contains("--autostart");
     InstanceGuard guard(smoke ? "CloudsNa.C_Screen.Smoke" : "CloudsNa.C_Screen");
     if (!guard.valid()) {
         QMessageBox::critical(nullptr, "C_Screen", "无法检查程序运行状态，请重试。");
@@ -16,10 +17,22 @@ int main(int argc, char *argv[])
     }
     if (guard.duplicate()) return smoke ? 1 : 0;
 
+    std::unique_ptr<Settings> preferences;
+    if (!smoke) preferences=std::make_unique<Settings>(Settings::defaultPath());
     CaptureSession session;
-    TrayController controller(session);
+    TrayController controller(session,preferences.get());
     QObject::connect(&guard, &InstanceGuard::launchedAgain, &controller, &TrayController::remind);
-    controller.start(QSystemTrayIcon::isSystemTrayAvailable());
+    // Explorer may still be starting at login. Avoid flashing the fallback window.
+    if(atLogin && !QSystemTrayIcon::isSystemTrayAvailable()){
+        QTimer *poll=new QTimer(&app);
+        QObject::connect(poll,&QTimer::timeout,&controller,[poll,&controller,tries=0]() mutable {
+            const bool ready=QSystemTrayIcon::isSystemTrayAvailable();
+            if(!ready && ++tries<40)return;
+            poll->stop();
+            controller.start(ready);
+        });
+        poll->start(500);
+    }else controller.start(QSystemTrayIcon::isSystemTrayAvailable());
     if (smoke) {
         QTimer::singleShot(600, &app, [&] { app.exit(controller.ready() ? 0 : 1); });
     }

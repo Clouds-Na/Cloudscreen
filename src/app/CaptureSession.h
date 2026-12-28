@@ -20,12 +20,23 @@ public:
     void start(int delayMs, bool quick = false);
     void stop();
     bool pinClipboard();
+    void togglePins();
+    bool pinsHidden() const { return !hiddenPins.isEmpty(); }
+    void setSettings(class Settings *prefs);
 signals:
     void completed(const QString &message, bool error);
+    void outputWarning(QString message);
+    void pinsChanged();
 private:
     bool pin(QImage image,QPoint origin,bool center);
     PngSaver saver;
+    Settings *settings=nullptr;
     QSet<PinWindow*> pins;
+    QSet<PinWindow*> hiddenPins;
+    QList<PinWindow*> suspendedPins;
+    void suspendPins();
+    void restorePins();
+    void configurePin(PinWindow *pin);
     QString outcome;
     void takeSnapshot();
     void finish(const QString &message, bool error = false);

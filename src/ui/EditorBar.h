@@ -11,6 +11,8 @@ public:
     void place(QRect box);
     void select(Tool value);
     void textStyle(QColor ink,int size);
+    void restoreStyle(QColor ink,int width,int size);
+    void restoreTools(QString last,int block,QColor defaultInk);
     Tool tool = Tool::Move;
     QColor color = QColor("#eb414e");
     int stroke = 4;
@@ -18,7 +20,9 @@ public:
     int blockSize = 16;
     int eraserSize = 24;
 signals:
+    void toolPicked(QString name);
     void styleChanged();
+    void preferenceChanged(QColor color,int width,int size);
     void historyRequested(bool redo);
     void toolChanged();
     void cancelRequested();
@@ -33,6 +37,8 @@ private:
     QList<QToolButton*> weights;
     QList<QToolButton*> colors;
     QList<QToolButton*> sizes;
+    QToolButton *custom=nullptr;
+    QList<QToolButton*> blocks;
     QFrame *dividers[2];
     void mousePressEvent(QMouseEvent *e) override;
 };

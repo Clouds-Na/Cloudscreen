@@ -48,7 +48,10 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
         if (i<9) {
             b->setCheckable(true);
             b->setAutoExclusive(true);
-            connect(b,&QToolButton::clicked,this,[this,i]{ select(Tool(i)); });
+            connect(b,&QToolButton::clicked,this,[this,i,b]{
+                select(Tool(i));
+                if(i!=int(Tool::Move))emit toolPicked(b->objectName());
+            });
         }
     }
     actions[0]->setChecked(true);
@@ -98,10 +101,11 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
         (width ? widthGroup : palette)->addButton(b);
         (width ? weights : colors).append(b);
         b->setChecked(width ? width==stroke : ink==color);
-        connect(b,&QToolButton::clicked,this,[this,ink,width]{
+        connect(b,&QToolButton::clicked,this,[this,b,ink,width]{
             if (width) stroke=width;
-            else color=ink;
+            else color=b==custom?b->property("ink").value<QColor>():ink;
             emit styleChanged();
+            emit preferenceChanged(color,stroke,fontSize);
         });
         row->addWidget(b);
     };
@@ -111,6 +115,11 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
     swatch(QColor("#2563eb"),0,"蓝色");
     swatch(Qt::black,0,"黑色");
     swatch(Qt::white,0,"白色");
+    swatch(color,0,"自定义默认颜色");
+    custom=colors.takeLast();
+    custom->setObjectName("customColor");
+    custom->hide();
+    colors.first()->setChecked(true);
     row->addStretch();
     for (int w:{2,4,7}) swatch(QColor("#203654"),w,QString("%1 像素").arg(w));
     auto choices=[&](QHBoxLayout *layout, QString prefix, QList<int> values, int *value) {
@@ -134,6 +143,7 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
                 QPainter p(&image);
                 p.setRenderHint(QPainter::Antialiasing);
                 if (prefix=="block") {
+                    blocks.append(b);
                     label=n ? QString("马赛克 · %1 px").arg(n) : "实心遮盖 · 适合敏感信息";
                     const int units=n==8?6:n==16?4:n==32?2:1;
                     const int step=48/units;
@@ -153,7 +163,11 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
             b->setToolTip(label);
             b->setAccessibleName(label);
             layout->addWidget(b);
-            connect(b,&QToolButton::clicked,this,[this,value,n]{*value=n; emit styleChanged();});
+            connect(b,&QToolButton::clicked,this,[this,value,n]{
+                *value=n;
+                emit styleChanged();
+                if(value==&fontSize)emit preferenceChanged(color,stroke,fontSize);
+            });
         }
     };
     choices(row,"size",{18,28,42},&fontSize);
@@ -169,11 +183,43 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent) : QFrame(parent)
     choices(page(eraseStyles),"erase",{12,24,48},&eraserSize);
 }
 
+void EditorBar::restoreTools(QString last,int block,QColor defaultInk)
+{
+    blockSize=block;
+    for(auto *b:blocks)b->setChecked(b->objectName()==QString("block%1").arg(block));
+    for(int i=1;i<=int(Tool::Eraser);++i)
+        if(actions[i]->objectName()==last)select(Tool(i));
+    bool preset=false;
+    for(auto *b:colors)if(b->objectName()==defaultInk.name())preset=true;
+    custom->setVisible(!preset);
+    if(!preset){
+        custom->setProperty("ink",defaultInk);
+        QPixmap px(60,60);
+        px.fill(Qt::transparent);
+        QPainter painter(&px);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setBrush(defaultInk);
+        painter.setPen(QPen(QColor("#bfccda"),2));
+        painter.drawEllipse(QPoint(30,30),23,23);
+        painter.end();
+        custom->setIcon(QIcon(px));
+        custom->setToolTip("默认颜色 "+defaultInk.name());
+    }
+}
+
+void EditorBar::restoreStyle(QColor ink,int width,int size)
+{
+    textStyle(ink,size);
+    stroke=width;
+    for(auto *b:weights)b->setChecked(b->objectName()==QString("width%1").arg(width));
+}
+
 void EditorBar::textStyle(QColor ink,int size)
 {
     color=ink;
     fontSize=size;
     for(auto *b:colors) b->setChecked(b->objectName()==color.name());
+    if(custom->property("ink").value<QColor>()==ink)custom->setChecked(true);
     for(auto *b:sizes) b->setChecked(b->text().toInt()==size);
 }
 
@@ -203,6 +249,9 @@ void EditorBar::place(QRect box)
         dividers[i]->setGeometry(i?459:370,14,1,22);
     }
     for(auto *b:weights) b->setVisible(tool!=Tool::Text);
+    const int buttonSize=qBound(18,(w-16-9-102)/7,26);
+    for(auto *b:colors)b->setFixedWidth(buttonSize);
+    custom->setFixedWidth(buttonSize);
     for(auto *b:sizes) b->setVisible(tool==Tool::Text);
     styles->setVisible(tool!=Tool::Move && tool!=Tool::Mosaic && tool!=Tool::Eraser);
     maskStyles->setVisible(tool==Tool::Mosaic);

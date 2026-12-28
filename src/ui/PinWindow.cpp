@@ -16,6 +16,13 @@ PinWindow::PinWindow(QImage image)
     setCursor(Qt::OpenHandCursor);
 }
 
+void PinWindow::setBehavior(int opacity,int step,bool copyOnDouble)
+{
+    if(qAbs(windowOpacity()-opacity/100.)>0.004)setWindowOpacity(opacity/100.);
+    zoomStep=step/100.;
+    doubleCopies=copyOnDouble;
+}
+
 void PinWindow::present(QRect area,QPoint origin,bool center)
 {
     QSize size=source.size();
@@ -76,13 +83,15 @@ void PinWindow::scaleAt(qreal factor,QPointF anchor)
 
 void PinWindow::wheelEvent(QWheelEvent *e)
 {
-    const qreal step=std::pow(1.2,e->angleDelta().y()/120.);
+    const qreal step=std::pow(1.+zoomStep,e->angleDelta().y()/120.);
     scaleAt(qBound(qMin(0.1,zoom),zoom*step,4.),e->position());
 }
 
 void PinWindow::mouseDoubleClickEvent(QMouseEvent *e)
 {
-    if (e->button()==Qt::LeftButton) scaleAt(1,e->position());
+    if(e->button()!=Qt::LeftButton)return;
+    if(doubleCopies)emit copyRequested();
+    else scaleAt(1,e->position());
 }
 
 void PinWindow::save()

@@ -13,9 +13,16 @@ public:
     QImage selection() const { return doc.render(frame); }
     QSize selectionSize() const { return doc.crop.size(); }
     void copyFailed();
+    void setAssist(bool guides,bool magnifier,bool doubleCopy,QList<QRect> windows);
     void outputFailed(QString message);
+    void setAppearance(bool dimensions,int transparency){
+        showDimensions=dimensions;
+        shadeAlpha=qRound(255*(100-transparency)/100.);
+        update();
+    }
     QPoint selectionOrigin() const { return mapToGlobal(displayBox().topLeft().toPoint()); }
 signals:
+    void editorReady(EditorBar *bar);
     void copyRequested();
     void saveRequested();
     void pinRequested();
@@ -58,6 +65,18 @@ private:
     Drag drag=Drag::None;
     std::optional<Mark> preview;
     bool quick;
+    bool guides=false, magnifier=false, doubleCopy=true;
+    QList<QRect> windows;
+    QPointF pointer;
+    QRect candidate;
+    QPoint sample(QPointF pos) const;
+    QRect windowAt(QPointF pos) const;
+    QRect lensBox() const;
+    QRegion assistRegion() const;
+    void trackPointer(QPointF pos);
+    void drawAssist(QPainter &p) const;
+    bool showDimensions=true;
+    int shadeAlpha=128;
     QString error;
     bool writing = false;
     bool toolbarFlipped = false;

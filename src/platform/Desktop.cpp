@@ -3,6 +3,9 @@
 #include <QGuiApplication>
 #include <QMimeData>
 #include <QPixmap>
+#include <QPainter>
+#include <memory>
+#include <type_traits>
 #include <QScreen>
 #include <QWidget>
 #ifdef Q_OS_WIN
@@ -61,13 +64,25 @@ QImage capturePrimaryDib(const QScreen &screen)
 
 void Desktop::hideLauncher(QWidget &window)
 {
+    hideForCapture(window);
+    syncHiddenWindows();
+}
+
+void Desktop::hideForCapture(QWidget &window)
+{
 #ifdef Q_OS_WIN
+    if (QGuiApplication::platformName()!="windows") { window.hide(); return; }
     // Suppress Windows' fade-out for this window only, before sampling the desktop.
     const BOOL disabled = TRUE;
     DwmSetWindowAttribute(reinterpret_cast<HWND>(window.winId()),
                           DWMWA_TRANSITIONS_FORCEDISABLED, &disabled, sizeof(disabled));
 #endif
     window.hide();
+}
+
+void Desktop::syncHiddenWindows()
+{
+    if (QGuiApplication::platformName()!="windows") return;
 #ifdef Q_OS_WIN
     DwmFlush();
 #endif
@@ -85,6 +100,81 @@ QImage Desktop::capture(QScreen *screen)
     auto image = screen->grabWindow(0).toImage();
     image.setDevicePixelRatio(1);
     return image;
+}
+
+QList<WId> Desktop::stackingOrder()
+{
+    QList<WId> order;
+#ifdef Q_OS_WIN
+    if (QGuiApplication::platformName()=="windows") {
+        EnumWindows([](HWND window,LPARAM data)->BOOL {
+            reinterpret_cast<QList<WId>*>(data)->append(reinterpret_cast<WId>(window));
+            return TRUE;
+        },reinterpret_cast<LPARAM>(&order));
+    }
+#endif
+    return order;
+}
+
+#ifdef Q_OS_WIN
+static void stampCursor(QImage &image,HCURSOR handle,POINT point)
+{
+    ICONINFO icon{};
+    if (image.isNull() || !GetIconInfo(handle,&icon)) return;
+    BITMAP shape{};
+    GetObject(icon.hbmColor ? icon.hbmColor : icon.hbmMask,sizeof(shape),&shape);
+    const QRect bounds(point.x-int(icon.xHotspot),
+                       point.y-int(icon.yHotspot),
+                       shape.bmWidth,icon.hbmColor ? shape.bmHeight : shape.bmHeight/2);
+    if (icon.hbmMask) DeleteObject(icon.hbmMask);
+    if (icon.hbmColor) DeleteObject(icon.hbmColor);
+    const auto patch=bounds.intersected(image.rect());
+    if (patch.isEmpty()) return;
+
+    // Compose over the real background so monochrome XOR cursors also work.
+    auto tile=image.copy(patch).convertToFormat(QImage::Format_RGB32);
+    if (tile.isNull()) return;
+    HDC dc=CreateCompatibleDC(nullptr);
+    if (!dc) return;
+    BITMAPINFO info{};
+    info.bmiHeader={sizeof(BITMAPINFOHEADER),tile.width(),-tile.height(),1,32,BI_RGB};
+    void *bits=nullptr;
+    auto dib=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&bits,nullptr,0);
+    auto old=dib ? SelectObject(dc,dib) : nullptr;
+    if (old && old!=HGDI_ERROR) {
+        memcpy(bits,tile.constBits(),tile.sizeInBytes());
+        if (DrawIconEx(dc,bounds.x()-patch.x(),bounds.y()-patch.y(),handle,
+                       bounds.width(),bounds.height(),0,nullptr,DI_NORMAL) && GdiFlush()) {
+            // GDI can leave the alpha byte unset even on an opaque desktop.
+            auto *rgb=static_cast<quint32*>(bits);
+            for (qsizetype i=0;i<tile.sizeInBytes()/4;++i) rgb[i]|=0xff000000u;
+            memcpy(tile.bits(),bits,tile.sizeInBytes());
+            QPainter painter(&image);
+            painter.drawImage(patch.topLeft(),tile);
+        }
+        SelectObject(dc,old);
+    }
+    if (dib) DeleteObject(dib);
+    DeleteDC(dc);
+}
+#endif
+
+Desktop::PointerStamp Desktop::freezePointer()
+{
+#ifdef Q_OS_WIN
+    CURSORINFO cursor{sizeof(CURSORINFO)};
+    if (QGuiApplication::platformName()=="windows" && GetCursorInfo(&cursor)
+        && (cursor.flags & CURSOR_SHOWING)) {
+        auto handle=CopyIcon(cursor.hCursor);
+        if (handle) {
+            std::shared_ptr<std::remove_pointer_t<HICON>> owned(handle,DestroyIcon);
+            return [owned,point=cursor.ptScreenPos](QImage &image){
+                stampCursor(image,owned.get(),point);
+            };
+        }
+    }
+#endif
+    return {};
 }
 
 bool Desktop::copy(const QImage &image)

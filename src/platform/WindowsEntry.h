@@ -18,19 +18,35 @@ private:
     bool existing = false;
 };
 
+#include <QKeySequence>
+#include <QMap>
+#include <array>
+#include <functional>
+
+enum Action { DefaultCapture, EditCapture, QuickCapture, PinClipboard, TogglePins, ActionCount };
+using Shortcuts=std::array<QKeySequence,ActionCount>;
+
 class GlobalHotkey final : public QObject, public QAbstractNativeEventFilter {
     Q_OBJECT
 public:
-    static constexpr int Id = 0x4353;
+    static constexpr int Id=0x4353;
+    enum class Backend { Windows, Isolated };
+    explicit GlobalHotkey(Backend backend=Backend::Windows):native(backend==Backend::Windows){}
     ~GlobalHotkey() override;
-    bool bind();
+    static QString validate(const Shortcuts &keys);
+    QString bindAvailable(const Shortcuts &keys);
+    QString replace(const Shortcuts &keys,const std::function<QString()> &persist);
     void release();
-    bool bound() const { return registered; }
-    QString description() const;
+    Shortcuts active() const;
+    int idFor(Action action) const;
 signals:
-    void requested();
+    void requested(Action action);
 private:
-    bool nativeEventFilter(const QByteArray &, void *, qintptr *) override;
-    bool registered = false;
-    unsigned long error = 0;
+    struct Binding { QKeySequence key; Action action; };
+    bool nativeEventFilter(const QByteArray &,void *,qintptr *) override;
+    QString change(const Shortcuts &,const std::function<QString()> &,bool partial);
+    QMap<int,Binding> bindings;
+    int next=Id;
+    bool filtering=false;
+    const bool native;
 };
