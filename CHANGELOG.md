@@ -1,5 +1,19 @@
 # 版本记录
 
+## v1.0.0 · 裁云
+
+**[Windows x64 中文安装版](https://github.com/Clouds-Na/C_Screen/releases/download/v1.0.0/C_Screen-Setup-x64.exe)** · [便携版 ZIP](https://github.com/Clouds-Na/C_Screen/releases/download/v1.0.0/C_Screen-Windows-x64.zip)
+
+C_Screen 迎来首个 1.0 正式版。新图标「裁云」将云朵轮廓与截图选框结合，统一了程序文件、系统托盘、设置窗口、安装向导和快捷方式的图标。
+
+本版沿用 v0.7.0 的截图与标注、悬浮贴图和七页设置中心。默认按 **Ctrl+Alt+J** 框选截图，按 **Ctrl+Alt+K** 从剪贴板贴图。右键托盘中的云朵图标可更改快捷键和截图模式。
+
+### 安装与升级
+
+- 先从托盘退出旧版。安装版沿用原目录升级，保留用户设置。若从便携版迁移，请先关闭原程序的登录自启。
+- 便携版完整解压到独立目录，双击 `C_Screen.exe`。如使用程序目录中的 `settings.json`，请一并迁移该文件。
+- 两种版本任选其一，无需安装 Qt。目前仅支持主屏截图。程序未做代码签名，可对照 `SHA256SUMS.txt` 验证下载文件。Qt Base 源码附件供查看或重建依赖使用。
+
 ## v0.7.0 · 设置中心与截图辅助
 
 **[下载 Windows x64 中文安装版](https://github.com/Clouds-Na/C_Screen/releases/download/v0.7.0/C_Screen-Setup-x64.exe)**。安装向导支持自定义路径、快捷方式和登录自启。主程序与下方便携版相同，任选其一。

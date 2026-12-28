@@ -20,6 +20,11 @@ int main(int argc,char **argv)
     QWidget *window=nullptr;
     for(auto *w:app.topLevelWidgets()) if(w->objectName()=="settingsWindow")window=w;
     CHECK(window && window->isVisible());
+    auto icon=tray.findChild<QSystemTrayIcon*>()->icon();
+    for(int size:{16,20,24,32,40,48,64,96,128,256}) {
+        CHECK(icon.availableSizes().contains(QSize(size,size)));
+        CHECK(window->windowIcon().availableSizes().contains(QSize(size,size)));
+    }
     auto *nav=window->findChild<QButtonGroup*>();
     auto *stack=window->findChild<QStackedWidget*>();
     CHECK(nav && stack && stack->count()==SettingsWindow::PageCount);

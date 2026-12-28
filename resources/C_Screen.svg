@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+  <title>裁云</title>
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0.7" y2="1">
+      <stop stop-color="#163b57"/>
+      <stop offset="1" stop-color="#08172c"/>
+    </linearGradient>
+    <linearGradient id="mist" x1="0" y1="0" x2="1" y2="0.2">
+      <stop stop-color="#36c6ff"/>
+      <stop offset="1" stop-color="#53ffcb"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="16" fill="url(#night)"/>
+  <g fill="none" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#f6fcff" d="M10 34C10 28.5 14 24 20 24
+      C22 15 32 12 38 19C40 21.5 41 24 41 27
+      H44A8.5 8.5 0 0 1 44 44H31"/>
+    <path stroke="url(#mist)" d="M19 34V44H30 M45 10V18H54"/>
+  </g>
+</svg>

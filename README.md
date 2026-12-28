@@ -1,17 +1,19 @@
 # C_Screen
 
+<img src="resources/C_Screen.svg" width="80" alt="裁云" />
+
 Windows 主屏区域截图工具。框选一段报错，用矩形圈出重点、用箭头指出位置，再复制到聊天框或文档。
 
 **[下载 Windows x64 安装版](https://github.com/Clouds-Na/C_Screen/releases/latest/download/C_Screen-Setup-x64.exe)** · [便携版 ZIP](https://github.com/Clouds-Na/C_Screen/releases/latest/download/C_Screen-Windows-x64.zip) · [版本记录](https://github.com/Clouds-Na/C_Screen/releases) · [反馈问题](https://github.com/Clouds-Na/C_Screen/issues)
 
 ## 使用方法
 
-**v0.7.0** 新增设置中心、自动选窗和像素放大镜。升级前请先从系统托盘退出旧版。
+**v1.0.0** 启用「裁云」图标，支持截图标注、悬浮贴图和个性化设置。升级前请先从系统托盘退出旧版。
 
 1. 两种版本任选一种，均无需安装 Qt。
    - **安装版**运行 `C_Screen-Setup-x64.exe`，按中文向导选择当前用户的安装目录、开始菜单、桌面快捷方式和登录自启。若便携版已开自启，先在旧版关闭自启。升级请沿用原目录。
    - **便携版**将 ZIP 完整解压到单独的可写目录，保留 DLL 和 `platforms` 等子目录，双击 `C_Screen.exe`。
-2. 程序常驻系统托盘，默认不打开窗口。按 **Ctrl + Alt + J** 或左键点击蓝色取景框图标，主屏画面随即冻结。
+2. 程序常驻系统托盘，默认不打开窗口。按 **Ctrl + Alt + J** 或左键点击深蓝色云朵图标，主屏画面随即冻结。
 3. 按住鼠标左键拖动，松开后出现图标工具栏。点击蓝色双页图标或按 **Ctrl + C** 直接复制，也可以先标注。
 4. 切换到支持图片的应用，按 **Ctrl + V** 粘贴。需要松手即复制时，从托盘右键菜单选择 **快速截图**。
 
