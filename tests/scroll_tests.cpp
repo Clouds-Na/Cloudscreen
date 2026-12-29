@@ -46,12 +46,37 @@ static int stitch()
     CHECK(s.undo() && s.undo());
     offset-=343;
     CHECK(s.append(page(offset))==S::Unchanged);
-    CHECK(s.append(page(offset+426))==S::Mismatch);
-    CHECK(s.append(page(offset-50))==S::Mismatch);
+    CHECK(s.append(page(offset+485))==S::Mismatch);
+    CHECK(s.append(page(offset-50))==S::Revisited);
+    CHECK(s.append(page(offset))==S::Revisited);
     auto dynamic=page(offset+50);
     dynamic.setPixel(11,2,qRgb(0,0,0));
     CHECK(s.append(dynamic)==S::Mismatch);
     CHECK(s.render()==doc.copy(0,0,320,500+offset));
+    S both;
+    int lo=1600,hi=1600;
+    CHECK(both.append(page(lo))==S::Added);
+    for(int y:{1250,1000,1150,1441,1803,1988,1777,1400,1111,921,770,887,1300,1700,1900,2123}){
+        bool grows=y<lo || y>hi;
+        CHECK(both.append(page(y))==(grows?S::Added:S::Revisited));
+        lo=qMin(lo,y);hi=qMax(hi,y);
+        auto expected=doc.copy(0,lo,320,hi-lo+500);
+        CHECK(both.render()==expected);
+        CHECK(both.preview(expected.size())==expected);
+    }
+    CHECK(both.append(page(2012))==S::Revisited);
+    CHECK(both.undo() && both.render()==doc.copy(0,770,320,1988-770+500));
+    CHECK(both.undo() && both.render()==doc.copy(0,921,320,1988-921+500));
+    CHECK(both.append(page(801))==S::Added);
+    CHECK(both.render()==doc.copy(0,801,320,1988-801+500));
+    CHECK(both.append(page(1900))==S::Revisited);
+    CHECK(both.append(page(1120))==S::Revisited);
+    CHECK(both.append(page(2060))==S::Added);
+    CHECK(both.append(page(630))==S::Added);
+    CHECK(both.append(page(2750))==S::Mismatch);
+    CHECK(both.render()==doc.copy(0,630,320,2060-630+500));
+    CHECK(both.undo() && both.undo());
+    CHECK(both.render()==doc.copy(0,801,320,1988-801+500));
     auto repeat=doc;
     for(int y=20;y<repeat.height();++y)
         memcpy(repeat.scanLine(y),repeat.constScanLine(y%20),repeat.bytesPerLine());
@@ -63,6 +88,9 @@ static int stitch()
     for(int i=1;i<1000;++i)CHECK(limit.append(doc.copy(0,i,320,100))==S::Added);
     CHECK(limit.append(doc.copy(0,1000,320,100))==S::Limit);
     CHECK(limit.size().height()==1099);
+    CHECK(limit.append(doc.copy(0,900,320,100))==S::Revisited);
+    CHECK(limit.append(doc.copy(0,0,320,100))==S::Revisited);
+    CHECK(limit.undo() && limit.size().height()==1098);
     return 0;
 }
 
@@ -90,7 +118,7 @@ static int horizontal()
         for(auto *other:panel.findChildren<QPushButton*>())
             CHECK(button==other || !button->geometry().intersects(other->geometry()));
     }
-    offset=390;
+    offset=480; // no common pixels (the old 390 px jump now aligns)
     auto hint=panel.findChild<QLabel*>("scrollHint");
     CHECK(QTest::qWaitFor([&]{return hint->text().contains("未拼接");},1500));
     panel.findChild<QPushButton*>("copyLong")->click();
@@ -223,7 +251,30 @@ static int varied()
         }else CHECK(s.append(tile)==S::Added);
     }
     CHECK(s.size()==QSize(720,6530));
+    // Simulate fractional scrolling after a browser compositor redraw.
+    for(int shift:{35,133,302,411}){
+        S fractional;
+        CHECK(fractional.append(capture(0))==S::Added);
+        auto f=capture(shift);
+        for(int y=0;y<f.height()-1;++y){
+            auto *row=reinterpret_cast<QRgb*>(f.scanLine(y));
+            auto *next=reinterpret_cast<const QRgb*>(f.constScanLine(y+1));
+            for(int x=0;x<f.width();++x)
+                row[x]=qRgb((3*qRed(row[x])+qRed(next[x]))/4,
+                            (3*qGreen(row[x])+qGreen(next[x]))/4,
+                            (3*qBlue(row[x])+qBlue(next[x]))/4);
+        }
+        auto result=fractional.append(f);
+        if(result!=S::Added)fprintf(stderr,"fractional shift %d result %d\n",shift,result);
+        CHECK(result==S::Added);
+        CHECK(fractional.size().height()==700+shift);
+    }
     CHECK(s.render().copy(0,36,650,6360)==doc.copy(0,36,650,6360));
+    S reverse;
+    CHECK(reverse.append(capture(22*265))==S::Added);
+    for(int i=21;i>=0;--i)
+        if(i!=6 && i!=14)CHECK(reverse.append(capture(i*265))==S::Added);
+    CHECK(reverse.render().copy(0,36,650,6360)==doc.copy(0,36,650,6360));
     return 0;
 }
 
@@ -254,6 +305,14 @@ static int longFlow(bool native)
     QTest::qWait(150);
     CHECK(tool("undoLong")->isEnabled());
     if(native)panel->grab().save("wide-panel.png");
+    CHECK(!panel->findChild<QScrollBar*>());
+    auto thumb=panel->findChild<QLabel*>("thumbnail");
+    CHECK(thumb);
+    if(thumb->isVisible()){
+        auto px=thumb->pixmap().size();
+        CHECK(px.height()<=size.height());
+        CHECK(qAbs(px.width()-px.height()*double(selected.width())/(selected.height()+offset))<2);
+    }
     tool("editLong")->click();
     auto host=[]()->QWidget*{
         for(auto w:qApp->topLevelWidgets())if(w->objectName()=="longEditor" && w->isVisible())return w;
@@ -295,13 +354,22 @@ static int longFlow(bool native)
         QWheelEvent event(pt,pin->mapToGlobal(pt),{},QPoint(0,-120),Qt::NoButton,mods,Qt::NoScrollPhase,false);
         QApplication::sendEvent(pin,&event);
     };
+    CHECK(screen->availableGeometry().size().height()>=pin->height());
+    auto displayed=pin->grab().toImage().convertToFormat(QImage::Format_RGB32);
+    auto expected=second.scaled(displayed.size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+    for(int y=6;y<displayed.height()-6;y+=13){
+        auto actual=displayed.pixelColor(displayed.width()/2,y);
+        auto wanted=expected.pixelColor(displayed.width()/2,y);
+        if(qAbs(actual.blue()-wanted.blue())>=8 || qAbs(actual.red()-wanted.red())>=8)
+            fprintf(stderr,"pin row %d expected %d/%d actual %d/%d size %d x %d dpr %.2f\n",
+                    y,wanted.blue(),wanted.red(),actual.blue(),actual.red(),displayed.width(),displayed.height(),pin->devicePixelRatioF());
+        CHECK(qAbs(actual.blue()-wanted.blue())<8 && qAbs(actual.red()-wanted.red())<8);
+    }
     auto w=pin->width();
     wheel(Qt::NoModifier);
-    CHECK(pin->scrollRatio()>0 && pin->width()==w);
+    CHECK(pin->width()<w);
     wheel(Qt::ControlModifier);
     CHECK(pin->width()<w);
-    QTest::keyClick(pin,Qt::Key_End);
-    CHECK(pin->scrollRatio()>0.99);
     QTest::keyClick(pin,Qt::Key_E,Qt::ControlModifier);
     CHECK(host() && !pin->isVisible());
     canvas=host()->findChild<Overlay*>();
@@ -345,5 +413,10 @@ int main(int argc,char **argv)
     CHECK(varied()==0);
     CHECK(flow(native)==0);
     CHECK(longFlow(native)==0);
+    if(native){
+        QFile record("native-verified.txt");
+        CHECK(record.open(QIODevice::WriteOnly));
+        record.write("PASS native scroll, pin pixels, no preview scrollbar, edit and re-edit");
+    }
     puts("PASS scroll");
 }

@@ -13,11 +13,10 @@
 #include <dwmapi.h>
 
 namespace {
-QImage capturePrimaryDib(const QScreen &screen,QRect region={})
+QImage capturePrimaryDib(QSize expected,QRect region={})
 {
     int width = GetSystemMetrics(SM_CXSCREEN);
     int height = GetSystemMetrics(SM_CYSCREEN);
-    const auto expected = screen.size() * screen.devicePixelRatio();
     // Fractional scaling rounds logical dimensions. A larger mismatch means
     // Windows and Qt disagree about the display; use Qt's own mapping instead.
     if (width <= 0 || height <= 0 || qAbs(expected.width()-width)>1 ||
@@ -98,7 +97,7 @@ QImage Desktop::capture(QScreen *screen)
     if (!screen) return {};
 #ifdef Q_OS_WIN
     if (screen == QGuiApplication::primaryScreen() && QGuiApplication::platformName() == "windows") {
-        auto image = capturePrimaryDib(*screen);
+        auto image = capturePrimaryDib(screen->size()*screen->devicePixelRatio());
         if (!image.isNull()) return image;
     }
 #endif
@@ -107,12 +106,20 @@ QImage Desktop::capture(QScreen *screen)
     return image;
 }
 
+QImage Desktop::captureNativeRegion(QSize desktop,QRect pixels)
+{
+#ifdef Q_OS_WIN
+    if(!pixels.isEmpty())return capturePrimaryDib(desktop,pixels);
+#endif
+    return {};
+}
+
 QImage Desktop::captureRegion(QScreen *screen,QRect pixels)
 {
     if(!screen || pixels.isEmpty())return {};
 #ifdef Q_OS_WIN
     if(screen==QGuiApplication::primaryScreen() && QGuiApplication::platformName()=="windows")
-        return capturePrimaryDib(*screen,pixels);
+        return capturePrimaryDib(screen->size()*screen->devicePixelRatio(),pixels);
 #endif
     return capture(screen).copy(pixels);
 }

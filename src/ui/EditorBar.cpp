@@ -77,7 +77,7 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent,bool reedit) : QFrame(p
     if(!reedit){
         scroll=new QToolButton(this);
         scroll->setObjectName("scroll");
-        scroll->setToolTip("滚动长截图 · L · 框选正文后向下滚动");
+        scroll->setToolTip("滚动长截图 · L · 框选正文后向上或向下滚动");
         scroll->setAccessibleName("滚动长截图");
         scroll->setIcon(iconAt(21));
         scroll->setIconSize({22,22});

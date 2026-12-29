@@ -79,6 +79,12 @@ foreach(scale IN ITEMS 1 1.25 1.5 2)
 endforeach()
 add_executable(scroll_tests scroll_tests.cpp)
 target_link_libraries(scroll_tests PRIVATE capture Qt6::Test)
+# Optional Chromium-rendered pages and Windows capture, run via scroll-regression.ps1.
+add_executable(scroll_content_tests EXCLUDE_FROM_ALL scroll_content_tests.cpp)
+target_include_directories(scroll_content_tests PRIVATE ../src/core)
+target_link_libraries(scroll_content_tests PRIVATE capture)
+add_executable(scroll_live_tests EXCLUDE_FROM_ALL scroll_live_tests.cpp)
+target_link_libraries(scroll_live_tests PRIVATE capture Qt6::Test)
 foreach(scale IN ITEMS 1 1.25 1.5 2)
     add_test(NAME scroll_flow_${scale} COMMAND scroll_tests)
     set_tests_properties(scroll_flow_${scale} PROPERTIES TIMEOUT 25

@@ -12,7 +12,7 @@ public:
     void commit(PinDocument next);
     void setLongForm(bool on){longForm=on;}
     bool isLongForm() const {return longForm;}
-    double scrollRatio() const;
+
 
     void present(QRect area, QPoint origin, bool center);
     void saveFinished(const QString &error);
@@ -45,7 +45,5 @@ private:
     bool doubleCopies=false,doubleEdits=false;
     bool allowThrough=false, rightRestore=true;
     bool saving=false,longForm=false;
-    int scrollY=0;
-    int scrollRange() const;
-    void fitLong(qreal factor);
+    QImage scaledPin;
 };

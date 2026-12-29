@@ -3,7 +3,6 @@
 #include "EditorBar.h"
 #include <QScreen>
 #include <QScrollArea>
-#include <QScrollBar>
 #include <QVBoxLayout>
 #include <QLabel>
 
@@ -30,8 +29,9 @@ LongEditor::LongEditor(Overlay *canvas,QScreen *display,bool editingPin)
     scroll->setObjectName("longCanvas");
     scroll->setAlignment(Qt::AlignHCenter|Qt::AlignTop);
     scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setFocusPolicy(Qt::NoFocus);
-    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setStyleSheet("QScrollArea{background:#dee7f3;}");
     layout->addWidget(scroll,1);
     auto *dock=new QWidget;
@@ -55,7 +55,7 @@ LongEditor::LongEditor(Overlay *canvas,QScreen *display,bool editingPin)
     connect(view,&QDialog::finished,this,[this]{hide();});
 }
 
-void LongEditor::openDocument(const PinDocument &document,double start)
+void LongEditor::openDocument(const PinDocument &document)
 {
     layout()->activate();
     int w=qMax(1,qMin(width()-50,qRound(document.base.width()/devicePixelRatioF())));
@@ -63,7 +63,6 @@ void LongEditor::openDocument(const PinDocument &document,double start)
     view->setFixedSize(w,h);
     view->beginReedit(document);
     show();
-    scroll->verticalScrollBar()->setValue(qRound(start*scroll->verticalScrollBar()->maximum()));
     raise();
     activateWindow();
     view->setFocus();

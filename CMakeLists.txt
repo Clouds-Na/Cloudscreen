@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Cloudscreen VERSION 2.0.0 LANGUAGES CXX)
+project(Cloudscreen VERSION 3.0.0 LANGUAGES CXX)
 find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
 add_executable(render_icons scripts/render_icons.cpp)
 target_link_libraries(render_icons PRIVATE Qt6::Svg)

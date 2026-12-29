@@ -1,11 +1,135 @@
 #include "ScrollPanel.h"
 #include "EditorBar.h"
+#include "../platform/Desktop.h"
+#include <QThread>
+#include <QMutex>
+#include <QElapsedTimer>
 #include <QLabel>
 #include <QPushButton>
-#include <QScrollArea>
-#include <QScrollBar>
 #include <QScreen>
 #include <QShortcut>
+
+#include <QWaitCondition>
+#include <thread>
+
+// Only the compositor thread touches the stitcher while native capture
+// is active. The UI consumes a single replaceable preview, never a backlog.
+class RegionReader final : public QThread {
+public:
+    struct Update {
+        ScrollStitch::Result result=ScrollStitch::Unchanged;
+        QImage thumbnail;
+        bool changed=false,added=false;
+    };
+    RegionReader(QSize screen,QRect box,ScrollStitch &engine)
+        : desktop(screen),pixels(box),stitch(engine){}
+    ~RegionReader() override { stop(); }
+    void begin(QSize target){
+        bounds=target;
+        finishedInput=false;
+        update={};
+        start();
+    }
+    void stop(){
+        requestInterruption();
+        wait();
+    }
+    Update take(){
+        QMutexLocker guard(&lock);
+        auto ready=std::move(update);
+        update={};
+        return ready;
+    }
+private:
+    QSize desktop,bounds;
+    QRect pixels;
+    ScrollStitch &stitch;
+    QMutex lock;
+    QWaitCondition available;
+    QList<QImage> frames;
+    Update update;
+    bool finishedInput=false;
+
+    void compose(){
+        QElapsedTimer clock;
+        clock.start();
+        bool dirty=false;
+        for(;;){
+            QImage frame;
+            bool process=false;
+            {
+                QMutexLocker guard(&lock);
+                while(frames.isEmpty() && !finishedInput){
+                    if(!dirty)available.wait(&lock);
+                    else {
+                        auto remaining=16-clock.elapsed();
+                        if(remaining<=0 || !available.wait(&lock,static_cast<unsigned long>(remaining)))break;
+                    }
+                }
+                if(frames.isEmpty() && finishedInput)break;
+                if(!frames.isEmpty()){
+                    frame=frames.takeFirst();
+                    process=true;
+                }
+            }
+            auto result=process?stitch.append(frame):ScrollStitch::Unchanged;
+            const bool added=result==ScrollStitch::Added;
+            dirty|=added && !bounds.isEmpty();
+            QImage thumbnail;
+            if(dirty && clock.elapsed()>=16){
+                thumbnail=stitch.preview(bounds);
+                dirty=false;
+                clock.restart();
+            }
+            QMutexLocker guard(&lock);
+            if(!thumbnail.isNull())update.thumbnail=std::move(thumbnail);
+            if(process){
+                update.changed=true;
+                update.added|=added;
+                update.result=result;
+                if(result==ScrollStitch::Limit || result==ScrollStitch::Failed){
+                    requestInterruption();
+                    break;
+                }
+            }
+        }
+    }
+
+    void run() override {
+        const int capacity=qBound(2,int(14000000/(qint64(pixels.width())*pixels.height())),10);
+        std::thread compositor([this]{compose();});
+        QImage previous;
+        while(!isInterruptionRequested()){
+            QElapsedTimer elapsed;elapsed.start();
+            auto next=Desktop::captureNativeRegion(desktop,pixels);
+            if(next.isNull() || next!=previous){
+                QMutexLocker guard(&lock);
+                // Under load retain both ends and progressively thin the middle.
+                if(frames.size()>=capacity)frames.removeAt(frames.size()/2);
+                frames.append(next);
+                previous=next;
+                available.wakeOne();
+            }
+            if(next.isNull())break;
+            auto delay=10-elapsed.elapsed();
+            if(delay>0)msleep(delay);
+        }
+        {
+            QMutexLocker guard(&lock);
+            finishedInput=true;
+            available.wakeAll();
+        }
+        compositor.join();
+        frames.clear();
+    }
+};
+
+ScrollPanel::~ScrollPanel(){if(reader)reader->stop();}
+
+void ScrollPanel::useNativeRegion(QSize desktop,QRect pixels)
+{
+    reader=std::make_unique<RegionReader>(desktop,pixels,stitch);
+}
 
 ScrollPanel::ScrollPanel(Grab capture)
     : QDialog(nullptr,Qt::Tool|Qt::FramelessWindowHint|Qt::WindowStaysOnTopHint),
@@ -19,16 +143,11 @@ ScrollPanel::ScrollPanel(Grab capture)
     setStyleSheet(R"(
         QWidget#shade {background:rgba(12,20,34,144);}
         QLabel {font:14px "Microsoft YaHei UI";color:white;background:transparent;}
-        QLabel#dimensions {font:bold 13px "Segoe UI";color:#e8f0ff;}
         QFrame#tools {background:white;border-radius:10px;}
         QPushButton {background:white;border:none;border-radius:7px;}
         QPushButton:hover {background:#e2edff;}
         QPushButton#copyLong {background:#078866;}
         QPushButton#copyLong:hover {background:#026951;}
-        QScrollArea {border:1px solid #ccd5e4;background:#fff;}
-        QScrollBar:vertical {width:6px;background:#e9eef7;}
-        QScrollBar::handle:vertical {background:#8196b8;border-radius:3px;min-height:18px;}
-        QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;}
     )");
     auto shade=new QWidget(this);
     shade->setObjectName("shade");
@@ -49,20 +168,14 @@ ScrollPanel::ScrollPanel(Grab capture)
     auto cancel=add("cancelLong","取消",11);
     auto copy=add("copyLong","完成并复制",15);
     hint=new QLabel(this);hint->setObjectName("scrollHint");
-    dimensions=new QLabel(this);dimensions->setObjectName("dimensions");
-    preview=new QScrollArea(this);
-    preview->setObjectName("longPreview");
-    preview->setFocusPolicy(Qt::NoFocus);
-    preview->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    preview->setAlignment(Qt::AlignCenter);
-    thumb=new QLabel;
+    thumb=new QLabel(this);
     thumb->setObjectName("thumbnail");
-    preview->setWidget(thumb);
+    thumb->setAlignment(Qt::AlignLeft|Qt::AlignTop);
     connect(cancel,&QPushButton::clicked,this,&ScrollPanel::reject);
     connect(pause,&QPushButton::clicked,this,&ScrollPanel::toggle);
     connect(undo,&QPushButton::clicked,this,[this]{
+        if(timer.isActive())toggle();
         if(stitch.undo()){
-            if(timer.isActive())toggle();
             refresh();
             message("已撤回，回滚后点继续");
         }
@@ -74,12 +187,12 @@ ScrollPanel::ScrollPanel(Grab capture)
     connect(new QShortcut(QKeySequence::Copy,this),&QShortcut::activated,copy,&QPushButton::click);
     connect(new QShortcut(QKeySequence::Save,this),&QShortcut::activated,save,&QPushButton::click);
     timer.setTimerType(Qt::PreciseTimer);
-    timer.setInterval(33);
-    previewTimer.setInterval(100);
+    timer.setInterval(8);
+    previewTimer.setInterval(24);
     previewTimer.setSingleShot(true);
     connect(&timer,&QTimer::timeout,this,&ScrollPanel::tick);
     connect(&previewTimer,&QTimer::timeout,this,&ScrollPanel::refresh);
-    connect(this,&QDialog::finished,this,[this]{timer.stop();previewTimer.stop();});
+    connect(this,&QDialog::finished,this,[this]{timer.stop();previewTimer.stop();if(reader)reader->stop();});
 }
 
 bool ScrollPanel::arrange(QRect area)
@@ -115,16 +228,14 @@ bool ScrollPanel::arrange(QRect area)
         buttons[i]->setGeometry(vertical?5:5+i*40,vertical?5+i*40:5,38,38);
     int gap=vertical?68:14;
     int pw=qMin(400,space-gap-12);
-    int py=qMax(work.top()+36,box.top());
+    int py=work.top()+6;
     int ph=qMin(work.bottom()-py-6,qMax(180,box.bottom()-py+1));
     if(underPreview)ph=qMin(ph,stripY-py-10);
     if(pw>=124 && ph>=120){
         int x=onRight?box.right()+gap:box.left()-gap-pw;
-        preview->setGeometry(x,py,pw,ph);
-        dimensions->setGeometry(x,py-30,pw,26);
+        previewBounds=QRect(x,py,pw,ph);
     }else{
-        preview->hide();
-        dimensions->hide();
+        thumb->hide();
     }
     if(above>=34 && stripY>box.top()){
         int width=qMin(370,qMin(work.right()-box.left()+1,qMax(144,box.width())));
@@ -133,9 +244,9 @@ bool ScrollPanel::arrange(QRect area)
         hint->setGeometry(work.left()+8,stripY,tools->x()-work.left()-14,48);
     }else if(!vertical && !underPreview && work.right()-tools->geometry().right()>152){
         hint->setGeometry(tools->geometry().right()+8,stripY,work.right()-tools->geometry().right()-14,48);
-    }else if(!preview->isHidden()){
-        dimensions->hide();
-        hint->setGeometry(preview->x(),py-34,pw,34);
+    }else if(!previewBounds.isEmpty()){
+        hint->setGeometry(previewBounds.x(),py,previewBounds.width(),34);
+        previewBounds.adjust(0,36,0,0);
     }else {
         hint->setGeometry(work.left(),work.top(),work.width(),30);
     }
@@ -148,23 +259,29 @@ bool ScrollPanel::begin(QRect area)
     if(!arrange(area) || stitch.append(sample())!=ScrollStitch::Added)return false;
     show();
     refresh();
-    message("向下滚动，截取更多内容");
+    message("向上或向下滚动，截取更多内容");
+    if(reader)reader->begin(previewBounds.size()*devicePixelRatioF());
     timer.start();
     return true;
 }
 
 void ScrollPanel::refresh()
 {
-    auto size=stitch.size();
-    dimensions->setText(QString("%1 × %2 px").arg(size.width()).arg(size.height()));
     undo->setEnabled(stitch.canUndo());
-    if(preview->isHidden())return;
-    int w=preview->width()-9;
-    auto small=stitch.preview({w,qMin(5200,qMax(preview->height(),2400000/w))});
+    if(previewBounds.isEmpty())return;
+    showThumbnail(stitch.preview(previewBounds.size()*devicePixelRatioF()));
+}
+
+void ScrollPanel::showThumbnail(QImage small)
+{
+    if(small.isNull())return;
+    const qreal dpr=devicePixelRatioF();
+    small.setDevicePixelRatio(dpr);
     thumb->setPixmap(QPixmap::fromImage(small));
-    thumb->resize(small.size());
-    auto scroll=preview->verticalScrollBar();
-    scroll->setValue(scroll->maximum());
+    const auto extent=QSize(qCeil(small.width()/dpr),qCeil(small.height()/dpr));
+    auto x=previewBounds.left();
+    if(previewBounds.right()<width()/2)x=previewBounds.right()+1-extent.width();
+    thumb->setGeometry(x,previewBounds.bottom()+1-extent.height(),extent.width(),extent.height());
 }
 
 void ScrollPanel::message(QString text,bool warning)
@@ -177,7 +294,15 @@ void ScrollPanel::message(QString text,bool warning)
 
 void ScrollPanel::tick()
 {
-    auto frame=sample();
+    if(!reader){consume(sample());return;}
+    auto ready=reader->take();
+    if(ready.added)undo->setEnabled(true);
+    showThumbnail(std::move(ready.thumbnail));
+    if(ready.changed)report(ready.result);
+}
+
+void ScrollPanel::consume(const QImage &frame)
+{
     if(frame.isNull()){
         toggle();
         message("采集失败，点继续重试",true);
@@ -185,19 +310,28 @@ void ScrollPanel::tick()
     }
     if(mismatch && frame==rejected)return;
     auto result=stitch.append(frame);
+    rejected=result==ScrollStitch::Mismatch?frame:QImage();
+    report(result);
+}
+
+void ScrollPanel::report(ScrollStitch::Result result)
+{
     bool recovering=mismatch;
-    mismatch=false;rejected={};
+    mismatch=false;
     switch(result){
     case ScrollStitch::Added:
-        if(!previewTimer.isActive())previewTimer.start();
+        if(!reader && !previewTimer.isActive())previewTimer.start();
         undo->setEnabled(true);
-        message("已拼接，继续向下滚动");
+        message("已拼接，可继续上下滚动");
+        break;
+    case ScrollStitch::Revisited:
+        message("此处已截取，可继续上下滚动");
         break;
     case ScrollStitch::Unchanged:
         if(recovering)message("已对齐，可以继续");
         break;
     case ScrollStitch::Mismatch:
-        mismatch=true;rejected=frame;
+        mismatch=true;
         message("未拼接，请往回滚一点",true);
         break;
     case ScrollStitch::Limit:
@@ -215,11 +349,13 @@ void ScrollPanel::toggle()
 {
     mismatch=false;rejected={};
     if(timer.isActive()){
+        if(reader){reader->stop();reader->take();refresh();}
         timer.stop();pause->setIcon(EditorBar::actionIcon(23));
         pause->setToolTip("继续");message("已暂停，仅输出已拼接部分");
     }else{
+        if(reader)reader->begin(previewBounds.size()*devicePixelRatioF());
         timer.start();pause->setIcon(EditorBar::actionIcon(22));
-        pause->setToolTip("暂停");message("请向下滚动");
+        pause->setToolTip("暂停");message("请向上或向下滚动");
     }
     pause->setAccessibleName(pause->toolTip());
 }
@@ -228,7 +364,9 @@ void ScrollPanel::submit(Action action)
 {
     if(writing)return;
     if(timer.isActive()){
+        if(reader)reader->stop();
         tick();
+        if(reader && timer.isActive())consume(sample());
         if(!timer.isActive())return;
         bool missed=mismatch;
         toggle();

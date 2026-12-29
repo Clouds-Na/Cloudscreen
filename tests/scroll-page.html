@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cloudscreen • 滚动测试文档</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fafafa;color:#232730;font:17px/1.78 "Microsoft YaHei UI",sans-serif}
+article{width:806px;padding:20px 36px;overflow:hidden}header{font-size:23px;font-weight:700}
+p{margin:15px 0}aside{margin:30px 0 30px auto;border-radius:22px;background:#e9ebef;width:fit-content;max-width:78%;padding:14px 20px}
+img{max-width:100%;border-radius:9px;border:1px solid #dfe1eb}
+pre{white-space:pre-wrap;font:15px/1.6 Consolas,monospace;color:#ecdbae;background:#152036;border-radius:12px;padding:20px}
+em{color:#80c6ff}b{color:#335a9f}small{color:#7e8a99}table{border-collapse:collapse;width:100%;font-size:15px}
+td,th{padding:9px 12px;text-align:left;border-bottom:1px solid #d0d7e0}td:nth-child(3){color:#238986}
+.dark{background:#15181e;color:#d3d8e5}.dark aside,.dark pre{background:#262c37}.dark b{color:#adc8ff}
+.dark td,.dark th{border-color:#3d404b}.gap{height:154px}
+.viewport{width:806px;height:576px;position:relative;overflow:hidden}
+.sticky{position:absolute;top:0;width:100%;background:#f1f2f4;color:#223449;padding:3px 14px;font-size:15px}
+.jump{position:absolute;bottom:37px;left:380px;border-radius:50%;background:#fff;color:#1c2631;text-align:center;line-height:42px;width:42px;box-shadow:0 1px 8px #1113}
+</style>
+<article></article>
+<script>
+const variants=[
+ ['城市通勤','工作日早高峰的通勤时间有什么变化？把各站点按线路整理一下。','环线经过河岸和大学城，全天客流分布不均衡。工作日 8 点后，南站的候车队列开始延伸到换乘通道。'],
+ ['项目评审','把上周的讨论整理一下，我要发给同事。','在小窗口中，说明文字会折成多行。下面是不同设备上的复查结果，还有需要再确认的录入方式。'],
+ ['Cache 与内存','CPU 都在等什么？','同一个循环，访问顺序一变，运行时间有时会差很多。可以先观察连续读取和按列读取两种情况下的缓存命中率。'],
+ ['旅行计划','想去海边看日出，怎么安排比较合适？','出发前先确认当天的天气和交通，留出从车站步行到海边的时间。岸边小路清晨可能很暗。'],
+ ['窗口布局','右边的这个预览能不能改好看些？保留完整图片，别盖住要截取的文字。','工具栏放在选区下方，空间不足时移动到侧边。图像按比例缩小，避免横向拉伸。']
+]
+const params=new URLSearchParams(location.search)
+const scene=Number(params.get('scene')||0)
+if(scene%2)document.body.className='dark'
+let doc=document.querySelector('article')
+for(let n=0;n<20;n++){
+ let [title,question,reply]=variants[(n+scene)%variants.length]
+ let rows=Array.from({length:scene===2?26:6},(_,i)=>'<tr><td>记录 '+(100+n*27+i)+'</td><td>等待处理</td><td>已完成</td><td>'+((n+3)*(i+47)%211)+' ms</td></tr>').join('')
+ doc.innerHTML+='<aside>'+question+'</aside><small>第 '+(n+1)+' 轮讨论　 ·　 '+(9+n%9)+':'+(12+n)+'</small><header>'+title+'</header><p>'+reply+'</p>'
+ if(scene===3)doc.innerHTML+='<div class="gap"></div>'
+ if(scene===1 || n%3===1)doc.innerHTML+='<pre><em>class</em> Window'+n+' {\n  // compare indices\n  <em>int</em> offset = '+(n*30)+';\n  <em>bool</em> empty() const { return offset == 0; }\n};\n\n'+Array.from({length:scene===1?21:2},(_,i)=>'  compute(samples['+(i+n*23)+'], width, height);').join('\n')+'</pre>'
+ if(scene===2 || n%2===0)doc.innerHTML+='<table><tr><th>编号</th><th>上次结果</th><th>当前状态</th><th>耗时</th></tr>'+rows+'</table>'
+ if(scene===0 || n%3===2)doc.innerHTML+='<p><img src="../docs/'+['capture','pins','settings'][n%3]+'.png"></p>'
+ doc.innerHTML+='<p><b>下一步</b>　'+variants[(n+3)%5][2]+'</p><small>复制　　重新生成　　分享　　•••</small>'
+}
+// A filmstrip of independently scrolled Chromium views for deterministic replay.
+if(params.has('film')){
+ doc.remove()
+ for(let i=0;i<22;i++){
+  let v=document.createElement('div');v.className='viewport'
+  let sheet=doc.cloneNode(true)
+  let y=i*261+((i*37)%89)
+  sheet.style.transform='translateY(-'+(y+[0,.3,.65,.1][i%4])+'px) translateZ(0)'
+  v.append(sheet)
+  v.insertAdjacentHTML('beforeend','<div class="sticky">我的工作区　 /　 最近的讨论　　　　'+(i+10)+' 秒前更新</div><div class="jump">↓</div>')
+  document.body.append(v)
+ }
+}
+</script>

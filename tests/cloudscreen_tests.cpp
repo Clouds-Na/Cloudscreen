@@ -123,7 +123,7 @@ int main(int argc,char **argv)
 {
     QApplication app(argc,argv);
     app.setApplicationName("Cloudscreen");
-    app.setApplicationVersion("2.0.0");
+    app.setApplicationVersion("3.0.0");
     QTemporaryDir temp;
     CHECK(temp.isValid());
     auto file=temp.filePath("settings.json"), ini=temp.filePath("login.ini");
