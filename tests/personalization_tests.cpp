@@ -80,7 +80,7 @@ int main(int argc,char **argv)
     if(native){
         QTemporaryDir fixture(QDir::currentPath()+"/native-p1-XXXXXX");
         CHECK(fixture.isValid());
-        app.setApplicationVersion("3.0.0");
+        app.setApplicationVersion("3.0.1");
         Settings prefs(fixture.filePath("settings.json"),fixture.filePath("mock.ini"),GlobalHotkey::Backend::Isolated);
         CHECK(prefs.retry().isEmpty());
         SettingsWindow settings(&prefs);

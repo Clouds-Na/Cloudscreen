@@ -79,6 +79,8 @@ foreach(scale IN ITEMS 1 1.25 1.5 2)
 endforeach()
 add_executable(scroll_tests scroll_tests.cpp)
 target_link_libraries(scroll_tests PRIVATE capture Qt6::Test)
+add_test(NAME scroll_reader COMMAND scroll_tests --reader-check)
+set_tests_properties(scroll_reader PROPERTIES TIMEOUT 25 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 # Optional Chromium-rendered pages and Windows capture, run via scroll-regression.ps1.
 add_executable(scroll_content_tests EXCLUDE_FROM_ALL scroll_content_tests.cpp)
 target_include_directories(scroll_content_tests PRIVATE ../src/core)

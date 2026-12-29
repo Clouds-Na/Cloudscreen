@@ -344,8 +344,12 @@ void CaptureSession::startScroll(QRect pixels,QRect area)
     };
     auto panel=new ScrollPanel(sample);
     auto native=capture.target<QImage(*)(QScreen*)>();
-    if(native && *native==Desktop::capture && QApplication::platformName()=="windows")
-        panel->useNativeRegion(screen->size()*screen->devicePixelRatio(),pixels);
+    if(native && *native==Desktop::capture && QApplication::platformName()=="windows"){
+        const QSize desktop=screen->size()*screen->devicePixelRatio();
+        panel->useThreadedCapture(pixels.size(),[desktop,pixels]{
+            return Desktop::captureNativeRegion(desktop,pixels);
+        });
+    }
     panel->setScreen(screen);
 
     QToolTip::hideText();
@@ -415,8 +419,6 @@ void CaptureSession::editLong(const PinDocument &document,PinWindow *window)
         if(!created){view->resumeEditing("创建贴图失败");return;}
         outcome="已创建长图贴图。";
         view->accept();
-        created->raise();
-        created->activateWindow();
     };
     connect(view,&Overlay::pinRequested,this,pinDraft);
     connect(view,&Overlay::doneRequested,this,[view,target,pinDraft]{

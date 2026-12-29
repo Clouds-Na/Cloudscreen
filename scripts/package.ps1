@@ -1,5 +1,5 @@
 # Run scripts/run.cmd test first. Supply the original Qt Base tar.xz in build/release-input.
-param([string]$OutputDirectory = 'build/release-3.0.0',
+param([string]$OutputDirectory = 'build/release-3.0.1',
       [string]$BuildDirectory = 'build/desktop',
       [switch]$WithInstaller)
 $ErrorActionPreference = 'Stop'

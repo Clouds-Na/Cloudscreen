@@ -7,6 +7,7 @@
 #include "ui/EditorBar.h"
 #include <QtWidgets>
 #include <QtTest/QTest>
+#include <atomic>
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x);return 1;}}while(false)
 
 template<class T> T *visible()
@@ -132,6 +133,113 @@ static int horizontal()
     return 0;
 }
 
+// Exercise the production worker pair even in offscreen CTest. Blocking
+// the first capture until the event loop runs proves submit doesn't join it.
+static int threaded()
+{
+    auto doc=pattern(620,2800);
+    auto frame=[&](int y){return doc.copy(0,y,620,420);};
+    const auto area=qApp->primaryScreen()->availableGeometry().adjusted(15,40,-200,-90);
+    for(int run=0;run<10;++run){
+        QSemaphore entered,release;
+        std::atomic_int calls=0;
+        std::atomic_bool timeout=false;
+        int outputs=0,closed=0;
+        QImage result;
+        ScrollPanel panel([&]{return frame(0);});
+        panel.useThreadedCapture({620,420},[&]{
+            if(++calls==1){
+                entered.release();
+                if(!release.tryAcquire(1,1500))timeout=true;
+                return frame(220);
+            }
+            return frame(470);
+        });
+        QObject::connect(&panel,&ScrollPanel::output,[&](QImage im,ScrollPanel::Action action){
+            ++outputs;
+            if(action==ScrollPanel::Pin)result=im;
+        });
+        QObject::connect(&panel,&QDialog::finished,[&]{++closed;});
+        CHECK(panel.begin(area));
+        CHECK(entered.tryAcquire(1,1500));
+        auto click=[&](const char *id){panel.findChild<QPushButton*>(id)->click();};
+        QTimer::singleShot(0,&panel,[&]{release.release();});
+        click("pinLong");
+        click("copyLong");
+        CHECK(!outputs && !timeout);
+        if(run%2){
+            click("cancelLong");
+            CHECK(!panel.isVisible());
+            CHECK(QTest::qWaitFor([&]{return closed==1;},2000));
+            CHECK(!outputs && !timeout);
+        }else{
+            CHECK(QTest::qWaitFor([&]{return outputs==1;},2000));
+            CHECK(!timeout && calls==2 && result==doc.copy(0,0,620,890));
+            panel.accept();
+        }
+    }
+
+    std::atomic_int offset=0,grabs=0;
+    ScrollPanel panel([&]{return frame(0);});
+    panel.useThreadedCapture({620,420},[&]{
+        ++grabs;
+        int y=offset.load();
+        return y<0?QImage{}:frame(y);
+    });
+    auto button=[&](const char *id){return panel.findChild<QPushButton*>(id);};
+    auto pause=button("pauseLong"),undo=button("undoLong");
+    auto hint=panel.findChild<QLabel*>("scrollHint");
+    QList<ScrollPanel::Action> outputs;
+    QImage result;
+    QObject::connect(&panel,&ScrollPanel::output,[&](QImage im,ScrollPanel::Action action){
+        result=im;outputs.append(action);
+        panel.resume({});
+    });
+    CHECK(panel.begin(area));
+    auto thumb=panel.findChild<QLabel*>("thumbnail");
+    const auto firstKey=thumb->pixmap().cacheKey();
+    offset=100;
+    CHECK(QTest::qWaitFor([&]{return undo->isEnabled() && thumb->pixmap().cacheKey()!=firstKey;},1500));
+    pause->click();
+    CHECK(QTest::qWaitFor([&]{return pause->isEnabled() && pause->toolTip()=="继续";},1500));
+    int before=grabs;
+    offset=1500;
+    button("saveLong")->click();
+    CHECK(QTest::qWaitFor([&]{return outputs.size()==1;},1500));
+    CHECK(outputs.last()==ScrollPanel::Save && result==doc.copy(0,0,620,520) && grabs==before);
+    undo->click();
+    CHECK(QTest::qWaitFor([&]{return pause->isEnabled() && !undo->isEnabled();},1500));
+    button("editLong")->click();
+    CHECK(QTest::qWaitFor([&]{return outputs.size()==2;},1500));
+    CHECK(outputs.last()==ScrollPanel::Edit && result==frame(0));
+    pause->click();
+    CHECK(QTest::qWaitFor([&]{return hint->text().contains("未拼接");},1500));
+    button("copyLong")->click();
+    CHECK(QTest::qWaitFor([&]{return hint->text().contains("末屏");},1500));
+    CHECK(outputs.size()==2);
+    button("copyLong")->click();
+    CHECK(QTest::qWaitFor([&]{return outputs.size()==3;},1500));
+    CHECK(outputs.last()==ScrollPanel::Copy && result==frame(0));
+    offset=110;
+    pause->click();
+    CHECK(QTest::qWaitFor([&]{return undo->isEnabled();},1500));
+    undo->click();
+    CHECK(QTest::qWaitFor([&]{return pause->isEnabled() && !undo->isEnabled();},1500));
+    offset=-1;
+    pause->click();
+    CHECK(QTest::qWaitFor([&]{return pause->isEnabled() && pause->toolTip()=="继续";},1500));
+    offset=150;
+    pause->click();
+    CHECK(QTest::qWaitFor([&]{return undo->isEnabled();},1500));
+    bool closed=false;
+    QObject::connect(&panel,&QDialog::finished,[&]{closed=true;});
+    button("cancelLong")->click();
+    CHECK(!panel.isVisible());
+    CHECK(QTest::qWaitFor([&]{return closed;},1500));
+    CHECK(outputs.size()==3);
+    return 0;
+}
+
 static int flow(bool native)
 {
     auto *screen=qApp->primaryScreen();
@@ -184,14 +292,15 @@ static int flow(bool native)
         CHECK(!panel->mask().contains({60,90}));
     }
     undo->click();
-    CHECK(!undo->isEnabled());
+    CHECK(QTest::qWaitFor([&]{return control("pauseLong")->isEnabled() && !undo->isEnabled();},1500));
     control("pauseLong")->click();
     CHECK(QTest::qWaitFor([&]{return undo->isEnabled();},1500));
     control("copyLong")->click();
-    CHECK(session.busy() && output.isNull() && panel->isEnabled());
+    CHECK(QTest::qWaitFor([&]{return panel->isEnabled() && control("copyLong")->isEnabled();},1500));
+    CHECK(session.busy() && output.isNull());
     fail=false;
     control("copyLong")->click();
-    CHECK(!session.busy());
+    CHECK(QTest::qWaitFor([&]{return !session.busy();},1500));
     CHECK(output==doc.copy(selected.adjusted(0,0,0,80)));
     if(native)return 0;
     session.start(0);
@@ -406,6 +515,7 @@ int main(int argc,char **argv)
 {
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc,argv);app.setQuitOnLastWindowClosed(false);
+    if(app.arguments().contains("--reader-check"))return threaded();
     bool native=app.platformName()=="windows" && app.arguments().contains("--desktop-check");
     CHECK(native || app.platformName()=="offscreen");
     CHECK(stitch()==0);

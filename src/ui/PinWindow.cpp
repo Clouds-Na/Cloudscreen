@@ -151,9 +151,14 @@ void PinWindow::present(QRect area,QPoint origin,bool center)
     }
     resize((size/devicePixelRatioF()).expandedTo({1,1}));
     place(center?area.center()-rect().center():origin);
+    // A first activation can load input services synchronously. Let the
+    // backing store present the long image before requesting keyboard focus.
+    activateAfterPaint=longForm;
+    if(longForm)setAttribute(Qt::WA_ShowWithoutActivating);
     show();
     raise();
-    activateWindow();
+    if(longForm)setAttribute(Qt::WA_ShowWithoutActivating,false);
+    else activateWindow();
 }
 
 void PinWindow::place(QPoint origin)
@@ -182,6 +187,14 @@ void PinWindow::paintEvent(QPaintEvent *)
     p.setBrush(Qt::NoBrush);
     p.setPen(QColor(32,54,84,135));
     p.drawRect(rect().adjusted(0,0,-1,-1));
+    if(activateAfterPaint){
+        activateAfterPaint=false;
+        const HWND foreground=GetForegroundWindow();
+        QTimer::singleShot(0,this,[this,foreground]{
+            if(isVisible() && !isMinimized() && !through() && !isActiveWindow()
+               && GetForegroundWindow()==foreground)activateWindow();
+        });
+    }
 }
 
 void PinWindow::mousePressEvent(QMouseEvent *e)

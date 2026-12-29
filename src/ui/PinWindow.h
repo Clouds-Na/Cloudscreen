@@ -45,5 +45,6 @@ private:
     bool doubleCopies=false,doubleEdits=false;
     bool allowThrough=false, rightRestore=true;
     bool saving=false,longForm=false;
+    bool activateAfterPaint=false;
     QImage scaledPin;
 };

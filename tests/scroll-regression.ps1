@@ -30,4 +30,7 @@ if($Desktop){
     $p=Start-Process -FilePath "$build\tests\scroll_live_tests.exe" -WindowStyle Hidden -Wait -PassThru -ArgumentList ('"'+$folder+'"')
     Get-Content "$folder\live-results.txt"
     if($p.ExitCode){throw 'Desktop scrolling test failed'}
+    $p=Start-Process -FilePath "$build\tests\scroll_live_tests.exe" -WindowStyle Hidden -Wait -PassThru -ArgumentList ('"'+$folder+'" --pins')
+    Get-Content "$folder\pin-results.txt"
+    if($p.ExitCode){throw 'Long pin test failed'}
 }
