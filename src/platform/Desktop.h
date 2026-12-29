@@ -8,6 +8,7 @@ class QWidget;
 namespace Desktop {
 void hideLauncher(QWidget &window);
 QImage capture(QScreen *screen);
+QImage captureRegion(QScreen *screen,QRect pixels);
 using PointerStamp=std::function<void(QImage &)>;
 PointerStamp freezePointer();
 QList<WId> stackingOrder();

@@ -109,7 +109,8 @@ void PinWindow::commit(PinDocument next)
 {
     const bool cropped=next.image.size()!=image().size();
     document=std::move(next);
-    if(cropped)resize((image().size()*(zoom/devicePixelRatioF())).expandedTo({1,1}));
+    if(cropped && longForm){scrollY=0;fitLong(zoom);}
+    else if(cropped)resize((image().size()*(zoom/devicePixelRatioF())).expandedTo({1,1}));
     update();
 }
 
@@ -142,13 +143,14 @@ void PinWindow::setBehavior(int opacity,int step,bool copyOnDouble,bool editOnDo
 void PinWindow::present(QRect area,QPoint origin,bool center)
 {
     QSize size=image().size();
-    if (center) {
+    if (center && !longForm) {
         const auto limit=area.size()*(devicePixelRatioF()*0.85);
         if (size.width()>limit.width() || size.height()>limit.height())
             size.scale(limit,Qt::KeepAspectRatio);
         zoom=qreal(qMax(size.width(),size.height()))/qMax(image().width(),image().height());
     }
-    resize((size/devicePixelRatioF()).expandedTo({1,1}));
+    if(longForm)fitLong(1);
+    else resize((size/devicePixelRatioF()).expandedTo({1,1}));
     place(center?area.center()-rect().center():origin);
     show();
     raise();
@@ -164,12 +166,42 @@ void PinWindow::place(QPoint origin)
          qBound(area.top()+y-height(),origin.y(),area.bottom()+1-y));
 }
 
+int PinWindow::scrollRange() const
+{
+    return qMax(0,qRound(qreal(image().height())*width()/image().width())-height());
+}
+
+double PinWindow::scrollRatio() const
+{
+    return double(scrollY)/qMax(1,scrollRange());
+}
+
+void PinWindow::fitLong(qreal factor)
+{
+    auto area=screen()->availableGeometry();
+    int w=qBound(qMin(80,image().width()),qRound(image().width()*factor/devicePixelRatioF()),qRound(area.width()*.86));
+    zoom=w*devicePixelRatioF()/image().width();
+    int h=qBound(1,qRound(qreal(image().height())*w/image().width()),qRound(area.height()*.82));
+    resize(w,h);
+    scrollY=qMin(scrollY,scrollRange());
+}
+
 void PinWindow::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.fillRect(rect(),Qt::white);
     p.setRenderHint(QPainter::SmoothPixmapTransform,zoom<1);
-    p.drawImage(rect(),image());
+    if(longForm){
+        qreal ratio=qreal(image().width())/width();
+        p.drawImage(rect(),image(),QRectF(0,scrollY*ratio,image().width(),height()*ratio));
+        int range=scrollRange();
+        if(range){
+            int length=qMin(height(),qMax(24,qRound(double(height())*height()/(range+height()))));
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(36,89,180,155));
+            p.drawRoundedRect(QRect(width()-6,qRound(scrollRatio()*(height()-length)),4,length),2,2);
+        }
+    }else p.drawImage(rect(),image());
     p.setPen(QColor(32,54,84,135));
     p.drawRect(rect().adjusted(0,0,-1,-1));
 }
@@ -186,6 +218,16 @@ void PinWindow::mouseMoveEvent(QMouseEvent *e)
 
 void PinWindow::scaleAt(qreal factor,QPointF anchor)
 {
+    if(longForm){
+        auto oldWidth=width();
+        auto oldY=scrollY;
+        fitLong(factor);
+        const qreal scale=qreal(width())/oldWidth;
+        scrollY=qBound(0,qRound((oldY+anchor.y())*scale-anchor.y()),scrollRange());
+        place(pos()+QPoint(qRound(anchor.x()*(1-scale)),0));
+        update();
+        return;
+    }
     // Avoid allocating a screen-sized multiple of an arbitrary clipboard image.
     const auto area=screen()->geometry();
     const qreal limit=devicePixelRatioF()*qMin(2.*area.width()/image().width(),
@@ -199,6 +241,12 @@ void PinWindow::scaleAt(qreal factor,QPointF anchor)
 
 void PinWindow::wheelEvent(QWheelEvent *e)
 {
+    if(longForm && !e->modifiers().testFlag(Qt::ControlModifier)){
+        int delta=e->pixelDelta().isNull()?qRound(e->angleDelta().y()*.85):e->pixelDelta().y();
+        scrollY=qBound(0,scrollY-delta,scrollRange());
+        update();
+        return;
+    }
     const qreal step=std::pow(1.+zoomStep,e->angleDelta().y()/120.);
     scaleAt(qBound(qMin(0.1,zoom),zoom*step,4.),e->position());
 }
@@ -233,6 +281,14 @@ void PinWindow::closeEvent(QCloseEvent *e)
 
 void PinWindow::keyPressEvent(QKeyEvent *e)
 {
+    if(longForm){
+        switch(e->key()){
+        case Qt::Key_Home:scrollY=0;update();return;
+        case Qt::Key_End:scrollY=scrollRange();update();return;
+        case Qt::Key_PageDown:scrollY=qMin(scrollRange(),scrollY+height()*4/5);update();return;
+        case Qt::Key_PageUp:scrollY=qMax(0,scrollY-height()*4/5);update();return;
+        }
+    }
     if (e->key()==Qt::Key_E && e->modifiers()==Qt::ControlModifier) {
         if (!saving && !e->isAutoRepeat()) emit editRequested();
     } else if (e->matches(QKeySequence::Copy)) emit copyRequested();

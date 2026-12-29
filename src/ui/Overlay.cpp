@@ -187,7 +187,12 @@ void Overlay::paintEvent(QPaintEvent *event)
 {
     QPainter p(this);
     if(reedit) p.fillRect(rect(),Qt::white);
-    p.drawImage(rect(), frame);
+    if(isWindow())p.drawImage(rect(),frame);
+    else {
+        const auto r=event->rect();
+        const qreal sx=qreal(frame.width())/width(),sy=qreal(frame.height())/height();
+        p.drawImage(r,frame,QRectF(r.x()*sx,r.y()*sy,r.width()*sx,r.height()*sy));
+    }
     const auto box = displayBox();
     if (bar && (!doc.marks.isEmpty() || preview)) {
         p.save();
@@ -236,7 +241,7 @@ void Overlay::beginReedit(const PinDocument &pin)
     doubleCopy=false;
     setWindowTitle("Cloudscreen · 贴图再编辑");
     doc.restore(pin);
-    doc.enablePreviewCache();
+    if(isWindow())doc.enablePreviewCache();
     selected=doc.crop;
     edit();
 }
@@ -250,6 +255,16 @@ void Overlay::edit()
     bindOperations();
     emit editorReady(bar);
     connect(bar,&EditorBar::cancelRequested,this,&QDialog::reject);
+    if(!reedit)connect(bar,&EditorBar::scrollRequested,this,[this]{
+        if(writing || drag!=Drag::None)return;
+        if(input || !doc.marks.isEmpty()){
+            QToolTip::showText(mapToGlobal(rect().center()),"长截图需要未标注的选区，请先取消输入或撤销标注",this);
+            return;
+        }
+        auto area=displayBox().toAlignedRect();
+        area.moveTopLeft(mapToGlobal(area.topLeft()));
+        emit scrollRequested(doc.crop,area);
+    });
     connect(bar,&EditorBar::copyRequested,this,&Overlay::copyNow);
     connect(bar,&EditorBar::saveRequested,this,[this]{submit(Output::Save);});
     connect(bar,&EditorBar::pinRequested,this,[this]{submit(Output::Pin);});
@@ -327,7 +342,7 @@ void Overlay::resumeEditing(QString message)
     refreshCursor();
     activateWindow();
     setFocus();
-    if(!message.isEmpty()) QToolTip::showText(mapToGlobal(rect().center()),message,this);
+    if(!message.isEmpty()) QToolTip::showText(mapToGlobal(visibleRegion().boundingRect().center()),message,this);
 }
 
 void Overlay::copyFailed()
@@ -553,6 +568,10 @@ void Overlay::updateTextStyle()
         if (bar->y()>=h) y=bar->y()-h;
         else if (bar->geometry().bottom()+1+h<=height()) y=bar->geometry().bottom()+1;
     }
+    if(!isWindow()){
+        auto visible=visibleRegion().boundingRect();
+        if(visible.height()>=h)y=qBound(visible.top(),y,visible.bottom()+1-h);
+    }
     input->setGeometry(x,y,w,h);
 }
 
@@ -643,7 +662,7 @@ void Overlay::mousePressEvent(QMouseEvent *e)
     }
     if (bar->tool==Tool::Move) {
         if(objectPress(e)) {
-            if(drag!=Drag::None)bar->hide();
+            if(drag!=Drag::None && !bar->docked)bar->hide();
             return;
         }
         if(reedit) return;
@@ -675,7 +694,7 @@ void Overlay::mousePressEvent(QMouseEvent *e)
     }
     if (drag!=Drag::None) {
         error.clear();
-        bar->hide();
+        if(!bar->docked)bar->hide();
         update();
     }
 }
@@ -749,13 +768,17 @@ void Overlay::keyPressEvent(QKeyEvent *e)
         return;
     }
     if (!bar || drag!=Drag::None) return;
+    if(!reedit && e->key()==Qt::Key_L && e->modifiers()==Qt::NoModifier){
+        emit bar->scrollRequested();
+        return;
+    }
     if(objectKey(e))return;
     if (e->matches(QKeySequence::Undo)) doc.history.undo();
     else if (e->matches(QKeySequence::Redo) ||
              (e->modifiers()==Qt::ControlModifier && e->key()==Qt::Key_Y)) doc.history.redo();
     else if (e->matches(QKeySequence::Copy)) copyNow();
     else if (e->matches(QKeySequence::Save)) submit(Output::Save);
-    else if (!reedit && e->modifiers()==Qt::ControlModifier && e->key()==Qt::Key_T) submit(Output::Pin);
+    else if ((!reedit || bar->docked) && e->modifiers()==Qt::ControlModifier && e->key()==Qt::Key_T) submit(Output::Pin);
     else if (e->key()==Qt::Key_Space) bar->select(Tool::Move);
     else if (reedit && (e->key()==Qt::Key_Return || e->key()==Qt::Key_Enter)) submit(Output::Done);
     else if (!reedit && bar->tool==Tool::Move) {

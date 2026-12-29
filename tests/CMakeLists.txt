@@ -77,3 +77,10 @@ foreach(scale IN ITEMS 1 1.25 1.5 2)
     set_tests_properties(cloudscreen_flow_${scale} PROPERTIES TIMEOUT 20
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=${scale}")
 endforeach()
+add_executable(scroll_tests scroll_tests.cpp)
+target_link_libraries(scroll_tests PRIVATE capture Qt6::Test)
+foreach(scale IN ITEMS 1 1.25 1.5 2)
+    add_test(NAME scroll_flow_${scale} COMMAND scroll_tests)
+    set_tests_properties(scroll_flow_${scale} PROPERTIES TIMEOUT 25
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=${scale}")
+endforeach()

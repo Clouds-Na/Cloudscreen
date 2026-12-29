@@ -7,6 +7,8 @@
 #include <QPointer>
 #include <QTimer>
 class Overlay;
+class ScrollPanel;
+class LongEditor;
 class PinWindow;
 struct PinDocument;
 
@@ -31,7 +33,9 @@ signals:
     void outputWarning(QString message);
     void pinsChanged();
 private:
-    PinWindow *pin(PinDocument document,QPoint origin,bool center);
+    PinWindow *pin(PinDocument document,QPoint origin,bool center,bool longForm=false);
+    void editLong(const PinDocument &document,PinWindow *target=nullptr);
+    QPointer<LongEditor> longEditor;
     void reedit(PinWindow *window);
     void bindPreferences(Overlay *view);
     PngSaver saver;
@@ -44,9 +48,11 @@ private:
     void configurePin(PinWindow *pin);
     QString outcome;
     void takeSnapshot();
+    void startScroll(QRect pixels,QRect area);
     void finish(const QString &message, bool error = false);
     QTimer timer;
     QPointer<Overlay> overlay;
+    QPointer<ScrollPanel> scrolling;
     std::function<QImage(QScreen*)> capture;
     std::function<bool(const QImage&)> copy;
     bool active = false;

@@ -13,16 +13,21 @@
 #include <dwmapi.h>
 
 namespace {
-QImage capturePrimaryDib(const QScreen &screen)
+QImage capturePrimaryDib(const QScreen &screen,QRect region={})
 {
-    const int width = GetSystemMetrics(SM_CXSCREEN);
-    const int height = GetSystemMetrics(SM_CYSCREEN);
+    int width = GetSystemMetrics(SM_CXSCREEN);
+    int height = GetSystemMetrics(SM_CYSCREEN);
     const auto expected = screen.size() * screen.devicePixelRatio();
     // Fractional scaling rounds logical dimensions. A larger mismatch means
     // Windows and Qt disagree about the display; use Qt's own mapping instead.
     if (width <= 0 || height <= 0 || qAbs(expected.width()-width)>1 ||
         qAbs(expected.height()-height)>1) return {};
 
+    if(!region.isNull()){
+        if(!QRect(0,0,width,height).contains(region))return {};
+        width=region.width();
+        height=region.height();
+    }
     BITMAPINFO info{};
     auto &header = info.bmiHeader;
     header.biSize = sizeof(header);
@@ -39,7 +44,7 @@ QImage capturePrimaryDib(const QScreen &screen)
     HGDIOBJ old = buffer && bitmap ? SelectObject(buffer, bitmap) : nullptr;
     bool ok = false;
     if (old && old != HGDI_ERROR) {
-        ok = BitBlt(buffer, 0, 0, width, height, display, 0, 0, SRCCOPY | CAPTUREBLT)
+        ok = BitBlt(buffer, 0, 0, width, height, display, region.x(), region.y(), SRCCOPY | CAPTUREBLT)
              && GdiFlush();
         SelectObject(buffer, old);
     }
@@ -100,6 +105,16 @@ QImage Desktop::capture(QScreen *screen)
     auto image = screen->grabWindow(0).toImage();
     image.setDevicePixelRatio(1);
     return image;
+}
+
+QImage Desktop::captureRegion(QScreen *screen,QRect pixels)
+{
+    if(!screen || pixels.isEmpty())return {};
+#ifdef Q_OS_WIN
+    if(screen==QGuiApplication::primaryScreen() && QGuiApplication::platformName()=="windows")
+        return capturePrimaryDib(*screen,pixels);
+#endif
+    return capture(screen).copy(pixels);
 }
 
 QList<WId> Desktop::stackingOrder()

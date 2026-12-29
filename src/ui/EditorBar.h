@@ -9,12 +9,13 @@ class EditorBar final : public QFrame {
 public:
     EditorBar(QUndoStack &history,QWidget *parent,bool reedit=false);
     static QIcon editIcon();
+    static QIcon actionIcon(int index);
     void place(QRect box,bool flipped=false);
     void select(Tool value);
     void selectionStyle(const Mark *mark);
     void setLensing(bool on);
     enum Operation { Duplicate, Delete, Clear, Front, Back, Crop, Fork, Loupe, Number, Callout };
-    bool cropMode=false;
+    bool cropMode=false,docked=false;
     void textStyle(QColor ink,int size);
     void restoreStyle(QColor ink,int width,int size);
     void restoreTools(QString last,int block,QColor defaultInk);
@@ -36,9 +37,11 @@ signals:
     void pinRequested();
     void doneRequested();
     void saveRequested();
+    void scrollRequested();
     void copyRequested();
 private:
     std::array<QToolButton*,16> actions;
+    QToolButton *scroll=nullptr;
     bool objectStyle=false, textStyleMode=false;
     QAction *lensAction=nullptr;
     QWidget *styles;

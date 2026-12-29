@@ -10,6 +10,10 @@ public:
     const QImage &image() const { return document.image; }
     const PinDocument &content() const { return document; }
     void commit(PinDocument next);
+    void setLongForm(bool on){longForm=on;}
+    bool isLongForm() const {return longForm;}
+    double scrollRatio() const;
+
     void present(QRect area, QPoint origin, bool center);
     void saveFinished(const QString &error);
     void setBehavior(int opacity,int step,bool copyOnDouble,bool editOnDouble=false);
@@ -40,5 +44,8 @@ private:
     qreal zoomStep=.2;
     bool doubleCopies=false,doubleEdits=false;
     bool allowThrough=false, rightRestore=true;
-    bool saving=false;
+    bool saving=false,longForm=false;
+    int scrollY=0;
+    int scrollRange() const;
+    void fitLong(qreal factor);
 };

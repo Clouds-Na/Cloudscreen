@@ -3,6 +3,8 @@
 #include "../platform/WindowDetector.h"
 #include "../ui/EditorBar.h"
 #include "../ui/Overlay.h"
+#include "../ui/ScrollPanel.h"
+#include "../ui/LongEditor.h"
 #include "../ui/PinWindow.h"
 #include <QClipboard>
 #include <QToolTip>
@@ -87,10 +89,12 @@ void CaptureSession::stop()
 {
     timer.stop();
     active = false;
+    if(longEditor)delete longEditor.data();
     if (overlay) {
         disconnect(overlay, nullptr, this, nullptr);
         delete overlay.data();
     }
+    if(scrolling)delete scrolling.data();
     while (!pins.isEmpty()) delete *pins.begin();
 }
 
@@ -100,11 +104,12 @@ bool CaptureSession::pinClipboard()
     return pin(PinDocument::fromImage(QApplication::clipboard()->image()),{},true);
 }
 
-PinWindow *CaptureSession::pin(PinDocument document,QPoint origin,bool center)
+PinWindow *CaptureSession::pin(PinDocument document,QPoint origin,bool center,bool longForm)
 {
     auto *screen=QApplication::primaryScreen();
     if (!screen || document.image.isNull()) return nullptr;
     auto *window=new PinWindow(std::move(document));
+    window->setLongForm(longForm);
     connect(window,&PinWindow::editRequested,this,[this,window]{ reedit(window); });
     connect(window,&PinWindow::throughChanged,this,&CaptureSession::pinsChanged);
     pins.insert(window);
@@ -141,6 +146,10 @@ void CaptureSession::reedit(PinWindow *window)
         return;
     }
     active=true;
+    if(window->isLongForm()){
+        editLong(window->content(),window);
+        return;
+    }
     auto *view=new Overlay(window->content().base);
     overlay=view;
     const QPointer<PinWindow> target(window);
@@ -265,6 +274,7 @@ void CaptureSession::takeSnapshot()
     overlay->setAssist(prefs.guides,prefs.magnifier,prefs.doubleCopy,windows);
     connect(screen, &QScreen::geometryChanged, overlay, &QDialog::reject);
     connect(screen, &QObject::destroyed, overlay, &QDialog::reject);
+    connect(overlay,&Overlay::scrollRequested,this,&CaptureSession::startScroll);
     connect(overlay,&Overlay::saveRequested,this,[this]{
         auto *view=overlay.data();
         saver.choose(view,view->selection(),[this,view](PngSaver::Result result,QString error){
@@ -313,6 +323,135 @@ void CaptureSession::takeSnapshot()
     overlay->showFullScreen();
     overlay->raise();
     overlay->activateWindow();
+}
+
+void CaptureSession::startScroll(QRect pixels,QRect area)
+{
+    if(!overlay || scrolling)return;
+    auto *screen=overlay->screen();
+
+    if(pixels.width()<80 || pixels.height()<100 || qint64(pixels.width())*pixels.height()>ScrollStitch::maxPixels){
+        overlay->outputFailed("请选择至少 80 × 100 像素、最多 2400 万像素的正文区域");
+        return;
+    }
+    QPointer<QScreen> source=screen;
+    auto sample=[this,source,pixels]()->QImage{
+        if(!source || source!=QApplication::primaryScreen())return {};
+        auto native=capture.target<QImage(*)(QScreen*)>();
+        if(native && *native==Desktop::capture)return Desktop::captureRegion(source,pixels);
+        auto frame=capture(source);
+        return frame.rect().contains(pixels)?frame.copy(pixels):QImage();
+    };
+    auto panel=new ScrollPanel(sample);
+    panel->setScreen(screen);
+
+    QToolTip::hideText();
+    Desktop::hideLauncher(*overlay);
+    if(!panel->begin(area)){
+        delete panel;
+        overlay->showFullScreen();
+        overlay->outputFailed("请在选区上、下或侧面留出约 70 像素后重试");
+        return;
+    }
+    scrolling=panel;
+    disconnect(overlay,nullptr,this,nullptr);
+    overlay->deleteLater();
+    overlay.clear();
+    connect(screen,&QScreen::geometryChanged,panel,&QWidget::close);
+    connect(screen,&QObject::destroyed,panel,&QWidget::close);
+    connect(qApp,&QGuiApplication::primaryScreenChanged,panel,&QWidget::close);
+    connect(panel,&ScrollPanel::output,this,[this,panel](QImage image,ScrollPanel::Action action){
+        if(action==ScrollPanel::Pin || action==ScrollPanel::Edit){
+            PinDocument doc;
+            doc.base=doc.image=image;
+            if(action==ScrollPanel::Edit){
+                panel->hide();
+                editLong(doc);
+            }else if(pin(std::move(doc),{},true,true)){
+                outcome="已创建长图贴图。";
+                panel->accept();
+            }else panel->resume("创建贴图失败，请重试");
+            return;
+        }
+        if(action==ScrollPanel::Save){
+            saver.choose(panel,image,[this,panel](PngSaver::Result result,QString error){
+                if(scrolling!=panel)return;
+                if(result==PngSaver::Result::Saved){
+                    outcome="已保存长截图。";panel->accept();
+                }else panel->resume(error.isEmpty()?QString():"保存失败，请重试");
+            });
+        }else if(!copy(image)){
+            panel->resume("复制失败，请重试或保存");
+        }else{
+            saver.queueAutoSave(image);
+            outcome=QString("已复制 %1 × %2 像素长截图。").arg(image.width()).arg(image.height());
+            panel->accept();
+        }
+    });
+    connect(panel,&QDialog::finished,this,[this,panel](int result){
+        scrolling.clear();
+        panel->deleteLater();
+        finish(result==QDialog::Accepted?outcome:QString("已取消长截图。"));
+    });
+}
+
+void CaptureSession::editLong(const PinDocument &document,PinWindow *window)
+{
+    auto *view=new Overlay(document.base);
+    overlay=view;
+    auto *host=new LongEditor(view,window?window->screen():QApplication::primaryScreen(),window!=nullptr);
+    longEditor=host;
+    bindPreferences(view);
+    const QPointer<PinWindow> target(window);
+    if(window){
+        connect(window,&QObject::destroyed,view,&QDialog::reject);
+        window->hide();
+    }
+    auto pinDraft=[this,view]{
+        auto *created=pin(view->pinDocument(),{},true,true);
+        if(!created){view->resumeEditing("创建贴图失败");return;}
+        outcome="已创建长图贴图。";
+        view->accept();
+        created->raise();
+        created->activateWindow();
+    };
+    connect(view,&Overlay::pinRequested,this,pinDraft);
+    connect(view,&Overlay::doneRequested,this,[view,target,pinDraft]{
+        if(!target){pinDraft();return;}
+        auto next=view->pinDocument();
+        if(next.image.isNull()){view->resumeEditing("合成失败，请重试");return;}
+        target->commit(std::move(next));
+        view->accept();
+    });
+    connect(view,&Overlay::copyRequested,this,[this,view,target]{
+        auto image=view->selection();
+        if(image.isNull() || !copy(image)){view->resumeEditing("复制失败，请重试");return;}
+        if(target){view->resumeEditing("已复制长图");return;}
+        saver.queueAutoSave(image);
+        outcome="已复制长图。";
+        view->accept();
+    });
+    connect(view,&Overlay::saveRequested,this,[this,view,target,host]{
+        saver.choose(host,view->selection(),[this,view,target](PngSaver::Result result,QString error){
+            if(overlay!=view)return;
+            if(result==PngSaver::Result::Saved && !target){
+                outcome="已保存长图。";view->accept();
+            }else view->resumeEditing(result==PngSaver::Result::Saved?"已保存 PNG":error);
+        });
+    });
+    connect(view,&QDialog::finished,this,[this,host,view,target](int result){
+        if(overlay!=view)return;
+        overlay.clear();longEditor.clear();
+        host->deleteLater();
+        if(scrolling){
+            if(result==QDialog::Accepted)scrolling->accept();
+            else {scrolling->resume();scrolling->show();}
+        }else{
+            active=false;
+            if(target){target->show();target->raise();target->activateWindow();}
+        }
+    });
+    host->openDocument(document,target?target->scrollRatio():0);
 }
 
 void CaptureSession::finish(const QString &message, bool error)

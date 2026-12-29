@@ -4,7 +4,7 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
 add_executable(render_icons scripts/render_icons.cpp)
 target_link_libraries(render_icons PRIVATE Qt6::Svg)
 set(icons)
-foreach(name move rect ellipse line arrow mosaic text pen eraser undo redo cancel pin save copy done pointer more number crop callout)
+foreach(name move rect ellipse line arrow mosaic text pen eraser undo redo cancel pin save copy done pointer more number crop callout scroll pause resume)
     list(APPEND icons "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/${name}.svg")
 endforeach()
 add_custom_command(OUTPUT editor_icons.inc
@@ -22,7 +22,7 @@ add_custom_command(OUTPUT app_icon.inc Cloudscreen.ico
     COMMAND render_icons --app "${app_svg}" app_icon.inc Cloudscreen.ico
     DEPENDS render_icons "${app_svg}" VERBATIM)
 add_library(capture STATIC app_icon.inc editor_icons.inc settings_icons.inc src/ui/SettingsWindow.cpp
-    src/core/Editor.cpp src/ui/EditorBar.cpp
+    src/core/Editor.cpp src/core/ScrollStitch.cpp src/ui/EditorBar.cpp src/ui/ScrollPanel.cpp src/ui/LongEditor.cpp
     src/ui/TestWindow.cpp src/ui/Overlay.cpp src/ui/ObjectEditing.cpp
     src/ui/PinWindow.cpp src/app/PngSaver.cpp
     src/app/CaptureSession.cpp src/app/TrayController.cpp src/app/Settings.cpp

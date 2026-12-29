@@ -66,7 +66,7 @@ int main(int argc,char **argv)
     auto *save=button("save");
     CHECK(save && !save->icon().isNull() && !button("pin")->icon().isNull());
     auto actions=bar->findChildren<QToolButton*>(QString(),Qt::FindDirectChildrenOnly);
-    CHECK(actions.size()==16);
+    CHECK(actions.size()==17 && button("scroll") && !button("scroll")->icon().isNull());
     for(auto *a:actions) {
         CHECK(bar->rect().contains(a->geometry()));
         for(auto *b:actions) CHECK(a==b || !a->geometry().intersects(b->geometry()));

@@ -12,6 +12,7 @@ public:
     explicit Overlay(QImage image, bool quick=false);
     QImage selection() const { return doc.render(frame); }
     QSize selectionSize() const { return doc.crop.size(); }
+    bool isWriting() const {return writing;}
     void beginReedit(const PinDocument &pin);
     PinDocument pinDocument() const { return doc.pinDocument(frame); }
     void resumeEditing(QString message={});
@@ -26,6 +27,7 @@ public:
     }
     QPoint selectionOrigin() const { return mapToGlobal(displayBox().topLeft().toPoint()); }
 signals:
+    void scrollRequested(QRect pixels,QRect globalArea);
     void editorReady(EditorBar *bar);
     void copyRequested();
     void saveRequested();

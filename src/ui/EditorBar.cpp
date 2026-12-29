@@ -10,7 +10,7 @@ namespace {
 const char *icons[] = {
 #include "editor_icons.inc"
 };
-static_assert(std::size(icons)==21);
+static_assert(std::size(icons)==24);
 
 QIcon iconAt(int i)
 {
@@ -22,6 +22,8 @@ QIcon iconAt(int i)
     return icon;
 }
 }
+
+QIcon EditorBar::actionIcon(int index){return index>=0 && index<int(std::size(icons))?iconAt(index):QIcon();}
 
 QIcon EditorBar::editIcon() { return iconAt(int(Tool::Pen)); }
 
@@ -71,6 +73,16 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent,bool reedit) : QFrame(p
                 if(i!=int(Tool::Move))emit toolPicked(b->objectName());
             });
         }
+    }
+    if(!reedit){
+        scroll=new QToolButton(this);
+        scroll->setObjectName("scroll");
+        scroll->setToolTip("滚动长截图 · L · 框选正文后向下滚动");
+        scroll->setAccessibleName("滚动长截图");
+        scroll->setIcon(iconAt(21));
+        scroll->setIconSize({22,22});
+        scroll->setFocusPolicy(Qt::NoFocus);
+        connect(scroll,&QToolButton::clicked,this,&EditorBar::scrollRequested);
     }
     actions[0]->setChecked(true);
     actions[0]->setToolTip("选择标注 · Ctrl 多选或拖框 · 方向键微调 · Tab 移动工具栏");
@@ -308,10 +320,12 @@ void EditorBar::select(Tool value)
 void EditorBar::place(QRect box,bool flipped)
 {
     auto *view=parentWidget();
+    if(docked)box={};
     const QRect work=isWindow()?view->screen()->availableGeometry():view->rect();
     if(isWindow()) box.translate(view->mapToGlobal(QPoint())-work.topLeft());
-    const QSize screen=work.size();
-    const int count=int(actions.size());
+    const QSize screen=docked ? view->size():work.size();
+    const int extra=scroll?1:0;
+    const int count=int(actions.size())+extra;
     const int full=count*40+28;
     const bool compact=screen.width()<full+16;
     const int columns=compact?qBound(1,(screen.width()-16)/40,8):count;
@@ -321,13 +335,13 @@ void EditorBar::place(QRect box,bool flipped)
     const int h=base+(stylesOpen?34:0);
     if(cropMode)actions[15]->setIcon(iconAt(19));
     for (int i=0;i<count;++i) {
-        int slot=i==15?9:i>=9?i+1:i;
-        int x=compact ? 9+(slot%columns)*40 : 6+slot*40+(slot>=10?9:0)+(slot>=12?9:0);
-        actions[i]->setGeometry(x,6+40*(slot/columns),38,38);
+        int slot=i==16?9:i==15?9+extra:i>=9?i+1+extra:i;
+        int x=compact ? 9+(slot%columns)*40 : 6+slot*40+(slot>=10+extra?9:0)+(slot>=12+extra?9:0);
+        (i==16?scroll:actions[i])->setGeometry(x,6+40*(slot/columns),38,38);
     }
     for(int i=0;i<2;++i){
         dividers[i]->setVisible(!compact);
-        dividers[i]->setGeometry(i?499:410,14,1,22);
+        dividers[i]->setGeometry((i?499:410)+40*extra,14,1,22);
     }
     bool text=tool==Tool::Text || textStyleMode;
     for(auto *b:weights) b->setVisible(!text);
@@ -339,6 +353,10 @@ void EditorBar::place(QRect box,bool flipped)
     maskStyles->setVisible(tool==Tool::Mosaic);
     eraseStyles->setVisible(tool==Tool::Eraser);
     for(auto *page:{styles,maskStyles,eraseStyles}) page->setGeometry(8,base,w-16,28);
+    if(docked){
+        setGeometry((screen.width()-w)/2,0,w,h);
+        return;
+    }
     int x=qBound(0,box.right()+1-w,qMax(0,screen.width()-w));
     int y=box.bottom()+13;
     if (y+h>screen.height()) y=box.top()-h-12;
