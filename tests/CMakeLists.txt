@@ -1,6 +1,13 @@
 add_test(NAME startup_lifecycle COMMAND Cloudscreen --smoke-test)
 set_tests_properties(startup_lifecycle PROPERTIES TIMEOUT 10 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 find_package(Qt6 REQUIRED COMPONENTS Test)
+add_executable(split_tests split_tests.cpp)
+target_link_libraries(split_tests PRIVATE capture Qt6::Test)
+foreach(scale IN ITEMS 1 1.25 1.5 2)
+    add_test(NAME split_flow_${scale} COMMAND split_tests)
+    set_tests_properties(split_flow_${scale} PROPERTIES TIMEOUT 35
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=${scale}")
+endforeach()
 add_executable(object_tests object_tests.cpp)
 target_link_libraries(object_tests PRIVATE capture Qt6::Test)
 foreach(scale IN ITEMS 1 1.25 1.5 2)

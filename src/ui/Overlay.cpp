@@ -266,6 +266,7 @@ void Overlay::edit()
         emit scrollRequested(doc.crop,area);
     });
     connect(bar,&EditorBar::copyRequested,this,&Overlay::copyNow);
+    connect(bar,&EditorBar::splitRequested,this,[this]{submit(Output::Split);});
     connect(bar,&EditorBar::saveRequested,this,[this]{submit(Output::Save);});
     connect(bar,&EditorBar::pinRequested,this,[this]{submit(Output::Pin);});
     connect(bar,&EditorBar::doneRequested,this,[this]{submit(Output::Done);});
@@ -329,10 +330,25 @@ void Overlay::submit(Output output)
     error.clear();
     if (bar) bar->setEnabled(false);
     update();
-    if (output==Output::Done) emit doneRequested();
+    if (output==Output::Split) emit splitRequested();
+    else if (output==Output::Done) emit doneRequested();
     else if (output==Output::Save) emit saveRequested();
     else if (output==Output::Pin) emit pinRequested();
     else emit copyRequested();
+}
+
+void Overlay::setSplitting(bool on)
+{
+    // Re-edit uses a separate top-level tool window. The long editor docks it.
+    if(on){
+        bar->hide();
+        window()->hide();
+    }else{
+        window()->show();
+        window()->raise();
+        bar->show();
+        resumeEditing();
+    }
 }
 
 void Overlay::resumeEditing(QString message)
@@ -768,6 +784,10 @@ void Overlay::keyPressEvent(QKeyEvent *e)
         return;
     }
     if (!bar || drag!=Drag::None) return;
+    if(e->key()==Qt::Key_S && e->modifiers()==Qt::NoModifier){
+        submit(Output::Split);
+        return;
+    }
     if(!reedit && e->key()==Qt::Key_L && e->modifiers()==Qt::NoModifier){
         emit bar->scrollRequested();
         return;

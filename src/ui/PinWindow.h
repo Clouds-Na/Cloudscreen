@@ -22,6 +22,7 @@ public:
     void setThrough(bool enabled);
     bool through() const {return windowFlags().testFlag(Qt::WindowTransparentForInput);}
 signals:
+    void splitRequested();
     void editRequested();
     void throughChanged();
     void saveRequested();

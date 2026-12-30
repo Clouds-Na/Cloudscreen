@@ -9,6 +9,7 @@ class EditorBar final : public QFrame {
 public:
     EditorBar(QUndoStack &history,QWidget *parent,bool reedit=false);
     static QIcon editIcon();
+    static QIcon splitIcon();
     static QIcon actionIcon(int index);
     void place(QRect box,bool flipped=false);
     void select(Tool value);
@@ -38,10 +39,12 @@ signals:
     void doneRequested();
     void saveRequested();
     void scrollRequested();
+    void splitRequested();
     void copyRequested();
 private:
     std::array<QToolButton*,16> actions;
     QToolButton *scroll=nullptr;
+    QToolButton *split=nullptr;
     bool objectStyle=false, textStyleMode=false;
     QAction *lensAction=nullptr;
     QWidget *styles;

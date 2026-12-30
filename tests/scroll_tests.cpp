@@ -2,6 +2,7 @@
 #include "core/ScrollStitch.h"
 #include "core/Selection.h"
 #include "ui/ScrollPanel.h"
+#include "ui/SplitDialog.h"
 #include "ui/Overlay.h"
 #include "ui/PinWindow.h"
 #include "ui/EditorBar.h"
@@ -438,6 +439,7 @@ static int longFlow(bool native)
     auto bar=host()->findChild<EditorBar*>();
     auto scroll=host()->findChild<QScrollArea*>("longCanvas");
     CHECK(canvas && bar && scroll && bar->docked);
+    CHECK(!host()->windowIcon().isNull());
     auto before=canvas->selection();
     auto origin=bar->mapToGlobal(QPoint());
     auto draw=[&](Tool t,int y){
@@ -448,12 +450,35 @@ static int longFlow(bool native)
     draw(Tool::Line,42);
     auto first=canvas->selection();
     CHECK(first!=before);
-    scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
-    CHECK(scroll->verticalScrollBar()->value()>0);
+    auto dragToEnd=[](QScrollArea *area){
+        auto slider=area->verticalScrollBar();
+        if(!QTest::qWaitFor([&]{return slider->isVisible() && slider->maximum()>0;},1000))return false;
+        const QPoint start(slider->width()/2,10), end(start.x(),slider->height()-1);
+        QTest::mousePress(slider,Qt::LeftButton,{},start);
+        QTest::mouseMove(slider,end);
+        QTest::mouseRelease(slider,Qt::LeftButton,{},end);
+        return slider->value()==slider->maximum() && area->widget()->y()<0;
+    };
+    CHECK(dragToEnd(scroll));
     draw(Tool::Mosaic,canvas->height()-80);
     CHECK(bar->mapToGlobal(QPoint())==origin);
     auto second=canvas->selection();
     CHECK(second!=first);
+    auto splitCheck=[&]{
+        int position=scroll->verticalScrollBar()->value();
+        bar->findChild<QToolButton*>("split")->click();
+        auto dialog=visible<SplitDialog>();
+        if(!dialog || host() || !session.busy())return false;
+        dialog->findChild<QToolButton*>("six")->click();
+        dialog->findChild<QListWidget*>("pieces")->setCurrentRow(5);
+        dialog->findChild<QToolButton*>("copyTile")->click();
+        dialog->reject();
+        int y=second.height()*5/6;
+        return host() && bar->isVisible() && bar->isEnabled() && canvas->selection()==second &&
+               copied==second.copy(0,y,second.width(),second.height()-y) &&
+               scroll->verticalScrollBar()->value()==position;
+    };
+    CHECK(splitCheck());
     if(native)host()->grab().scaledToWidth(760,Qt::SmoothTransformation).save("long-editor.png");
     bar->findChild<QToolButton*>("pin")->click();
     auto pin=visible<PinWindow>();
@@ -484,6 +509,10 @@ static int longFlow(bool native)
     canvas=host()->findChild<Overlay*>();
     bar=host()->findChild<EditorBar*>();
     CHECK(canvas && bar && canvas->selection()==second);
+    scroll=host()->findChild<QScrollArea*>("longCanvas");
+    CHECK(!host()->windowIcon().isNull() && scroll && dragToEnd(scroll));
+    CHECK(canvas->selection()==second);
+    CHECK(splitCheck());
     QTest::keyClick(canvas,Qt::Key_Z,Qt::ControlModifier);
     CHECK(canvas->selection()==first);
     QTest::keyClick(canvas,Qt::Key_Y,Qt::ControlModifier);

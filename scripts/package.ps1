@@ -1,5 +1,5 @@
 # Run scripts/run.cmd test first. Supply the original Qt Base tar.xz in build/release-input.
-param([string]$OutputDirectory = 'build/release-3.0.1',
+param([string]$OutputDirectory = 'build/release-4.0.0',
       [string]$BuildDirectory = 'build/desktop',
       [switch]$WithInstaller)
 $ErrorActionPreference = 'Stop'
@@ -16,10 +16,13 @@ $folder = "$stage/Cloudscreen"
 New-Item -ItemType Directory -Force -Path "$folder/licenses/Qt", $OutputDirectory | Out-Null
 Copy-Item "$BuildDirectory/Cloudscreen.exe",LICENSE,README.md,THIRD_PARTY.md -Destination $folder
 New-Item -ItemType Directory -Path "$folder/docs","$folder/resources" | Out-Null
-Copy-Item docs/capture.png,docs/settings.png,docs/pins.png -Destination "$folder/docs"
+Copy-Item docs/capture.png,docs/settings.png,docs/pins.png,docs/split.png -Destination "$folder/docs"
 Copy-Item resources/C_Screen.svg -Destination "$folder/resources"
 & "$qt/bin/windeployqt.exe" --release --no-translations --no-opengl-sw --no-system-d3d-compiler --skip-plugin-types generic,iconengines,imageformats,tls,networkinformation "$folder/Cloudscreen.exe"
 if ($LASTEXITCODE) { throw 'Qt deployment failed' }
+# Local image splitting supports JPEG alongside Qt's built-in PNG and BMP.
+New-Item -ItemType Directory -Force -Path "$folder/imageformats" | Out-Null
+Copy-Item "$qt/plugins/imageformats/qjpeg.dll" -Destination "$folder/imageformats"
 Copy-Item "$gcc/licenses/gcc","$gcc/licenses/winpthreads" -Destination "$folder/licenses" -Recurse
 Copy-Item "$qt/sbom/qtbase-6.12.1.spdx" "$folder/licenses/Qt"
 tar.exe -xf $source.FullName -C "$folder/licenses/Qt" --strip-components 1 qtbase-everywhere-src-6.12.1/LICENSES

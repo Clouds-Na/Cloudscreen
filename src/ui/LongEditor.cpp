@@ -1,4 +1,5 @@
 #include "LongEditor.h"
+#include "AppIcon.h"
 #include "Overlay.h"
 #include "EditorBar.h"
 #include <QScreen>
@@ -10,6 +11,7 @@ LongEditor::LongEditor(Overlay *canvas,QScreen *display,bool editingPin)
     : QDialog(nullptr,Qt::Window|Qt::WindowStaysOnTopHint|Qt::WindowCloseButtonHint),view(canvas)
 {
     setObjectName("longEditor");
+    setWindowIcon(appIcon());
     setWindowTitle(editingPin?"Cloudscreen · 长图再编辑":"Cloudscreen · 编辑长截图");
     setAttribute(Qt::WA_QuitOnClose,false);
     setScreen(display);
@@ -31,11 +33,20 @@ LongEditor::LongEditor(Overlay *canvas,QScreen *display,bool editingPin)
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setFocusPolicy(Qt::NoFocus);
-    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setStyleSheet("QScrollArea{background:#dee7f3;}");
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scroll->setStyleSheet(
+        "QScrollArea{background:#dee7f3;}"
+        "QScrollBar:vertical{background:#dee7f3;width:16px;margin:0;}"
+        "QScrollBar::handle:vertical{background:#879ebd;min-height:36px;margin:2px 3px;border-radius:5px;}"
+        "QScrollBar::handle:vertical:hover{background:#5678a5;}"
+        "QScrollBar::handle:vertical:pressed{background:#2459c8;}"
+        "QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0;}"
+        "QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical{background:transparent;}");
     layout->addWidget(scroll,1);
     auto *dock=new QWidget;
-    dock->setFixedSize(size.width()-16,size.width()<700?124:84);
+    const int columns=qBound(1,(size.width()-32)/40,9);
+    const int rows=size.width()-16>=17*40+44?1:(17+columns-1)/columns;
+    dock->setFixedSize(size.width()-16,44+40*rows);
     layout->addWidget(dock);
     view->setParent(scroll->viewport(),Qt::Widget);
     view->setFocusPolicy(Qt::StrongFocus);

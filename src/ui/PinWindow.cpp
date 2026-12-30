@@ -269,6 +269,7 @@ void PinWindow::contextMenuEvent(QContextMenuEvent *e)
     auto *menu=new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->addAction(EditorBar::editIcon(),"再编辑\tCtrl+E",this,&PinWindow::editRequested)->setEnabled(!saving);
+    menu->addAction(EditorBar::splitIcon(),"图片分割…",this,&PinWindow::splitRequested)->setEnabled(!saving);
     menu->addSeparator();
     if(allowThrough)menu->addAction(rightRestore?"鼠标穿透（右键恢复）":"鼠标穿透（从托盘恢复）",this,[this]{
         setThrough(true);

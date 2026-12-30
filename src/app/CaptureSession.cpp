@@ -5,6 +5,7 @@
 #include "../ui/Overlay.h"
 #include "../ui/ScrollPanel.h"
 #include "../ui/LongEditor.h"
+#include "../ui/SplitDialog.h"
 #include "../ui/PinWindow.h"
 #include <QClipboard>
 #include <QToolTip>
@@ -89,6 +90,7 @@ void CaptureSession::stop()
 {
     timer.stop();
     active = false;
+    if(splitter)delete splitter.data();
     if(longEditor)delete longEditor.data();
     if (overlay) {
         disconnect(overlay, nullptr, this, nullptr);
@@ -111,6 +113,7 @@ PinWindow *CaptureSession::pin(PinDocument document,QPoint origin,bool center,bo
     auto *window=new PinWindow(std::move(document));
     window->setLongForm(longForm);
     connect(window,&PinWindow::editRequested,this,[this,window]{ reedit(window); });
+    connect(window,&PinWindow::splitRequested,this,[this,window]{splitImage(window->image(),window);});
     connect(window,&PinWindow::throughChanged,this,&CaptureSession::pinsChanged);
     pins.insert(window);
     connect(window,&QObject::destroyed,this,[this,window]{
@@ -239,8 +242,46 @@ void CaptureSession::restorePins()
     }
 }
 
-void CaptureSession::bindPreferences(Overlay *view)
+void CaptureSession::splitImage(QImage image,PinWindow *source)
 {
+    if(active || QApplication::activeModalWidget())return;
+    if(image.isNull()){emit outputWarning("未读到图片，请重新选择或复制图片");return;}
+    active=true;
+    showSplit(std::move(image),nullptr,source,false);
+}
+
+void CaptureSession::showSplit(QImage image,Overlay *editor,PinWindow *source,bool captureMode)
+{
+    auto origin=captureMode?SplitDialog::Capture:editor?SplitDialog::Reedit:SplitDialog::Standalone;
+    auto dialog=new SplitDialog(std::move(image),copy,settings,origin);
+    splitter=dialog;
+    if(editor)editor->setSplitting(true);
+    if(source)source->hide();
+    connect(dialog,&QDialog::finished,this,[this,dialog,view=QPointer<Overlay>(editor),pin=QPointer<PinWindow>(source),captureMode](int code){
+        splitter.clear();
+        dialog->deleteLater();
+        if(view && overlay==view){
+            if(captureMode && code==QDialog::Accepted){
+                outcome="已完成图片分割。";
+                view->accept();
+            }else view->setSplitting(false);
+        }else{
+            active=false;
+            if(pin){pin->show();pin->raise();pin->activateWindow();}
+        }
+    });
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
+}
+
+void CaptureSession::bindPreferences(Overlay *view,bool captureMode)
+{
+    connect(view,&Overlay::splitRequested,this,[this,view,captureMode]{
+        auto image=view->selection();
+        if(image.isNull()){view->resumeEditing("无法合成图片，请重试");return;}
+        showSplit(std::move(image),view,nullptr,captureMode);
+    });
     if(settings)view->setScreenWidth(settings->get().screenWidth);
     connect(view,&Overlay::editorReady,this,[this](EditorBar *bar){
         if(!settings)return;
@@ -268,7 +309,7 @@ void CaptureSession::takeSnapshot()
     outcome.clear();
     overlay = new Overlay(std::move(frame),quickCopy);
     if(settings)overlay->setAppearance(settings->get().showDimensions,settings->get().shadeTransparency);
-    bindPreferences(overlay);
+    bindPreferences(overlay,true);
     overlay->setScreen(screen);
     overlay->setGeometry(screen->geometry());
     overlay->setAssist(prefs.guides,prefs.magnifier,prefs.doubleCopy,windows);
@@ -309,7 +350,7 @@ void CaptureSession::takeSnapshot()
         overlay.clear();
         view->deleteLater();
         if (result != QDialog::Accepted) {
-            finish("已取消，剪贴板未更改。");
+                finish("已取消截图。");
             return;
         }
         if (!outcome.isEmpty()) {
@@ -408,7 +449,7 @@ void CaptureSession::editLong(const PinDocument &document,PinWindow *window)
     overlay=view;
     auto *host=new LongEditor(view,window?window->screen():QApplication::primaryScreen(),window!=nullptr);
     longEditor=host;
-    bindPreferences(view);
+    bindPreferences(view,!window);
     const QPointer<PinWindow> target(window);
     if(window){
         connect(window,&QObject::destroyed,view,&QDialog::reject);

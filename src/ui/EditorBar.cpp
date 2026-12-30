@@ -10,7 +10,7 @@ namespace {
 const char *icons[] = {
 #include "editor_icons.inc"
 };
-static_assert(std::size(icons)==24);
+static_assert(std::size(icons)==25);
 
 QIcon iconAt(int i)
 {
@@ -26,6 +26,7 @@ QIcon iconAt(int i)
 QIcon EditorBar::actionIcon(int index){return index>=0 && index<int(std::size(icons))?iconAt(index):QIcon();}
 
 QIcon EditorBar::editIcon() { return iconAt(int(Tool::Pen)); }
+QIcon EditorBar::splitIcon() { return iconAt(24); }
 
 EditorBar::EditorBar(QUndoStack &history,QWidget *parent,bool reedit) : QFrame(parent)
 {
@@ -84,6 +85,14 @@ EditorBar::EditorBar(QUndoStack &history,QWidget *parent,bool reedit) : QFrame(p
         scroll->setFocusPolicy(Qt::NoFocus);
         connect(scroll,&QToolButton::clicked,this,&EditorBar::scrollRequested);
     }
+    split=new QToolButton(this);
+    split->setObjectName("split");
+    split->setIcon(splitIcon());
+    split->setIconSize({22,22});
+    split->setToolTip("图片分割 · S · 等分或手动切割");
+    split->setAccessibleName("图片分割");
+    split->setFocusPolicy(Qt::NoFocus);
+    connect(split,&QToolButton::clicked,this,&EditorBar::splitRequested);
     actions[0]->setChecked(true);
     actions[0]->setToolTip("选择标注 · Ctrl 多选或拖框 · 方向键微调 · Tab 移动工具栏");
     auto *menu=new QMenu(this);
@@ -324,20 +333,21 @@ void EditorBar::place(QRect box,bool flipped)
     const QRect work=isWindow()?view->screen()->availableGeometry():view->rect();
     if(isWindow()) box.translate(view->mapToGlobal(QPoint())-work.topLeft());
     const QSize screen=docked ? view->size():work.size();
-    const int extra=scroll?1:0;
+    const int extra=scroll?2:1;
     const int count=int(actions.size())+extra;
     const int full=count*40+28;
     const bool compact=screen.width()<full+16;
-    const int columns=compact?qBound(1,(screen.width()-16)/40,8):count;
+    const int columns=compact?qBound(1,(screen.width()-16)/40,9):count;
     const int base=10+40*((count+columns-1)/columns);
     const int w=compact?columns*40+16:full;
     bool stylesOpen=tool!=Tool::Move || objectStyle;
     const int h=base+(stylesOpen?34:0);
     if(cropMode)actions[15]->setIcon(iconAt(19));
     for (int i=0;i<count;++i) {
-        int slot=i==16?9:i==15?9+extra:i>=9?i+1+extra:i;
+        int slot=i>=16?9+i-16:i==15?9+extra:i>=9?i+1+extra:i;
         int x=compact ? 9+(slot%columns)*40 : 6+slot*40+(slot>=10+extra?9:0)+(slot>=12+extra?9:0);
-        (i==16?scroll:actions[i])->setGeometry(x,6+40*(slot/columns),38,38);
+        auto *button=i<16?actions[i]:(i==16 && scroll?scroll:split);
+        button->setGeometry(x,6+40*(slot/columns),38,38);
     }
     for(int i=0;i<2;++i){
         dividers[i]->setVisible(!compact);

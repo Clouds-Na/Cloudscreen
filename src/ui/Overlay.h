@@ -16,6 +16,7 @@ public:
     void beginReedit(const PinDocument &pin);
     PinDocument pinDocument() const { return doc.pinDocument(frame); }
     void resumeEditing(QString message={});
+    void setSplitting(bool on);
     void copyFailed();
     void setScreenWidth(bool enabled){screenWidth=enabled;}
     void setAssist(bool guides,bool magnifier,bool doubleCopy,QList<QRect> windows);
@@ -27,6 +28,7 @@ public:
     }
     QPoint selectionOrigin() const { return mapToGlobal(displayBox().topLeft().toPoint()); }
 signals:
+    void splitRequested();
     void scrollRequested(QRect pixels,QRect globalArea);
     void editorReady(EditorBar *bar);
     void copyRequested();
@@ -57,7 +59,7 @@ private:
     void abortDrag();
     void dragTo(QPointF pos);
 
-    enum class Output { Copy, Save, Pin, Done };
+    enum class Output { Copy, Save, Pin, Done, Split };
     void submit(Output output);
     void copyNow() { submit(Output::Copy); }
     void beginText(QPoint pos, int index=-1);

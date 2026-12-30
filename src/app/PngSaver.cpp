@@ -37,6 +37,41 @@ QString PngSaver::writeNew(const QString &directory,const QString &base,const QI
     return "同名图片过多，请检查默认保存目录。";
 }
 
+PngSaver::Batch PngSaver::writePieces(const QString &parent,const QImage &image,const SplitGrid &grid)
+{
+    Batch result;
+    QDir root(parent);
+    if(parent.isEmpty() || !root.isAbsolute() || !root.exists() || image.isNull() ||
+       image.size()!=grid.size() || grid.count()<2){
+        result.error="请检查图片、分割线和保存目录";
+        return result;
+    }
+    const QString prefix=QDateTime::currentDateTime().toString("'Cloudscreen_'yyyyMMdd_HHmmss");
+    for(int i=0;i<1000;++i){
+        auto name=i?prefix+QString("_%1").arg(i):prefix;
+        if(root.mkdir(name)){result.folder=root.filePath(name);break;}
+        if(!root.exists(name))break;
+    }
+    if(result.folder.isEmpty()){
+        result.error="无法新建分割目录，请更换位置";
+        return result;
+    }
+    // Encode one tile at a time. Never expose a half-written PNG or
+    // overwrite an existing file, even if a name is taken during export.
+    QDir folder(result.folder);
+    for(int i=0;i<grid.count();++i){
+        const QString path=folder.filePath(QString("%1.png").arg(i+1,3,10,QChar('0')));
+        QTemporaryFile tmp(folder.filePath(".part-XXXXXX"));
+        if(!tmp.open() || !image.copy(grid.piece(i)).save(&tmp,"PNG") || !tmp.flush() || !tmp.rename(path)){
+            result.error=QString("已保存 %1/%2 张，请检查空间或更换目录").arg(i).arg(grid.count());
+            break;
+        }
+        tmp.setAutoRemove(false);
+        result.files<<path;
+    }
+    return result;
+}
+
 void PngSaver::queueAutoSave(const QImage &image)
 {
     if(!settings || !settings->get().autoSave)return;

@@ -23,6 +23,7 @@ public:
     void start(int delayMs, bool quick = false);
     void stop();
     bool pinClipboard();
+    void splitImage(QImage image,PinWindow *source=nullptr);
     void togglePins();
     bool hasThroughPins() const;
     void restoreInput();
@@ -33,11 +34,13 @@ signals:
     void outputWarning(QString message);
     void pinsChanged();
 private:
+    void showSplit(QImage image,Overlay *editor,PinWindow *source,bool captureMode);
+    QPointer<class SplitDialog> splitter;
     PinWindow *pin(PinDocument document,QPoint origin,bool center,bool longForm=false);
     void editLong(const PinDocument &document,PinWindow *target=nullptr);
     QPointer<LongEditor> longEditor;
     void reedit(PinWindow *window);
-    void bindPreferences(Overlay *view);
+    void bindPreferences(Overlay *view,bool captureMode=false);
     PngSaver saver;
     Settings *settings=nullptr;
     QSet<PinWindow*> pins;

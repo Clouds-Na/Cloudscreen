@@ -2,6 +2,10 @@
 #include <QApplication>
 #include <QLayout>
 #include "../ui/AppIcon.h"
+#include "../ui/EditorBar.h"
+#include <QClipboard>
+#include <QFileDialog>
+#include <QImageReader>
 
 TrayController::TrayController(CaptureSession &s,Settings *config)
     : session(s),prefs(config),hotkey(config?config->hotkeys:testKeys)
@@ -17,6 +21,25 @@ TrayController::TrayController(CaptureSession &s,Settings *config)
     pin=menu.addAction("从剪贴板贴图");
     pin->setObjectName("pinClipboard");
     connect(pin,&QAction::triggered,this,[this]{trigger(PinClipboard,true);});
+    auto split=menu.addMenu(EditorBar::splitIcon(),"图片分割");
+    split->addAction("从剪贴板分割",this,[this]{
+        if(!stopped && !session.busy())session.splitImage(QApplication::clipboard()->image());
+    })->setObjectName("splitClipboard");
+    split->addAction("打开本地图片…",this,[this]{
+        if(stopped || session.busy() || QApplication::activeModalWidget())return;
+        auto picker=new QFileDialog(nullptr,"选择要分割的图片",QString(),"图片 (*.png *.jpg *.jpeg *.bmp)");
+        picker->setAttribute(Qt::WA_DeleteOnClose);
+        picker->setFileMode(QFileDialog::ExistingFile);
+        connect(picker,&QFileDialog::finished,this,[this,picker](int result){
+            if(stopped || result!=QDialog::Accepted)return;
+            QImageReader reader(picker->selectedFiles().value(0));
+            reader.setAutoTransform(true);
+            auto image=reader.read();
+            if(image.isNull())notify("无法打开图片："+reader.errorString(),true);
+            else session.splitImage(std::move(image));
+        });
+        picker->open();
+    })->setObjectName("splitFile");
     togglePins=menu.addAction("隐藏全部贴图");
     togglePins->setObjectName("togglePins");
     connect(togglePins,&QAction::triggered,this,[this]{trigger(TogglePins,true);});
