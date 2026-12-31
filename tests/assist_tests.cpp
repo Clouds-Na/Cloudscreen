@@ -31,7 +31,7 @@ static int interactions(double d)
         Overlay o(frame,quick);
         o.resize(960,600);
         QRect front(-10,15,510,355);
-        o.setAssist(true,true,true,{front,frame.rect()});
+        o.setAssist(true,true,true,{{front},{frame.rect()}});
         o.show();
         QApplication::processEvents();
         int copies=0;
@@ -42,7 +42,7 @@ static int interactions(double d)
 
         Overlay v(frame,quick);
         v.resize(960,600);
-        v.setAssist(true,true,true,{frame.rect()});
+        v.setAssist(true,true,true,{{frame.rect()}});
         v.show();
         QApplication::processEvents();
         for(QPoint p:{QPoint(0,0),QPoint(959,0),QPoint(0,599),QPoint(959,599),QPoint(310,300)}) {
@@ -100,8 +100,8 @@ static int nativeCheck()
     const auto before=WindowDetector::snapshot(size);
     const auto bounds=test.windowHandle()->geometry();
     bool found=false;
-    for(auto r:before) if((r.size()-bounds.size()*screen->devicePixelRatio()).isNull() &&
-        (r.topLeft()-bounds.topLeft()*screen->devicePixelRatio()).manhattanLength()<3) found=true;
+    for(auto r:before) if((r.bounds.size()-bounds.size()*screen->devicePixelRatio()).isNull() &&
+        (r.bounds.topLeft()-bounds.topLeft()*screen->devicePixelRatio()).manhattanLength()<3) found=true;
     CHECK(found);
     CHECK(Desktop::stackingOrder().contains(test.winId()));
     Desktop::hideForCapture(test);
@@ -155,15 +155,16 @@ int main(int argc,char **argv)
     Settings s(file,ini,backend);
     SettingsWindow window(&s);
     window.openPage(SettingsWindow::Capture);
-    for(auto name:{"includeCursor","guides","magnifier","detectWindows","hidePins","doubleCopy"}) {
+    for(auto name:{"includeCursor","guides","magnifier","snapEdges","detectWindows","hidePins","doubleCopy"}) {
         auto *toggle=window.findChild<QAbstractButton*>(name);
-        CHECK(toggle && toggle->isChecked()==(QString(name)=="doubleCopy"));
+        bool enabled=QString(name)=="doubleCopy" || QString(name)=="detectWindows" || QString(name)=="snapEdges";
+        CHECK(toggle && toggle->isChecked()==enabled);
         toggle->click();
     }
     window.close();
     Settings saved(file,ini,backend);
     const auto p=saved.get();
-    CHECK(p.includeCursor && p.guides && p.magnifier && p.detectWindows && p.hidePins && !p.doubleCopy);
+    CHECK(p.includeCursor && p.guides && p.magnifier && !p.detectWindows && !p.snapEdges && p.hidePins && !p.doubleCopy);
     QImage image(640,400,QImage::Format_RGB32);
     image.fill(Qt::cyan);
     bool fail=false,hidden=false;
@@ -226,6 +227,6 @@ int main(int argc,char **argv)
     Settings reset(file,ini,backend);
     auto defaults=reset.get();
     CHECK(!defaults.includeCursor && !defaults.hidePins && !defaults.magnifier &&
-          !defaults.guides && !defaults.detectWindows && defaults.doubleCopy);
+          !defaults.guides && defaults.detectWindows && defaults.snapEdges && defaults.doubleCopy);
     return 0;
 }

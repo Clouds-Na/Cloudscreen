@@ -305,14 +305,14 @@ void CaptureSession::takeSnapshot()
         return;
     }
     if (stamp) stamp(frame);
-    const auto windows=prefs.detectWindows ? WindowDetector::snapshot(frame.size()) : QList<QRect>{};
+    const auto windows=prefs.detectWindows ? WindowDetector::snapshot(frame.size()) : QList<WindowDetector::Target>{};
     outcome.clear();
     overlay = new Overlay(std::move(frame),quickCopy);
     if(settings)overlay->setAppearance(settings->get().showDimensions,settings->get().shadeTransparency);
     bindPreferences(overlay,true);
     overlay->setScreen(screen);
     overlay->setGeometry(screen->geometry());
-    overlay->setAssist(prefs.guides,prefs.magnifier,prefs.doubleCopy,windows);
+    overlay->setAssist(prefs.guides,prefs.magnifier,prefs.doubleCopy,windows,prefs.snapEdges);
     connect(screen, &QScreen::geometryChanged, overlay, &QDialog::reject);
     connect(screen, &QObject::destroyed, overlay, &QDialog::reject);
     connect(overlay,&Overlay::scrollRequested,this,&CaptureSession::startScroll);

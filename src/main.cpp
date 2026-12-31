@@ -1,10 +1,13 @@
 #include "app/TrayController.h"
+#include "platform/WindowDetector.h"
 #include <QApplication>
 #include <QMessageBox>
 #include <QTimer>
 
 int main(int argc, char *argv[])
 {
+    if(argc==4 && QByteArrayView(argv[1])=="--query-regions")
+        return WindowDetector::runQuery(argv[2],argv[3]);
     QApplication app(argc, argv);
     app.setApplicationName("Cloudscreen");
     app.setApplicationVersion(C_SCREEN_BASE_VERSION);

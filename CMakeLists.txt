@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Cloudscreen VERSION 4.0.0 LANGUAGES CXX)
+project(Cloudscreen VERSION 4.1.0 LANGUAGES CXX)
 find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
 add_executable(render_icons scripts/render_icons.cpp)
 target_link_libraries(render_icons PRIVATE Qt6::Svg)
@@ -24,17 +24,17 @@ add_custom_command(OUTPUT app_icon.inc Cloudscreen.ico
 add_library(capture STATIC app_icon.inc editor_icons.inc settings_icons.inc src/ui/SettingsWindow.cpp
     src/core/SplitGrid.cpp src/ui/SplitCanvas.cpp src/ui/SplitDialog.cpp
     src/core/Editor.cpp src/core/ScrollStitch.cpp src/ui/EditorBar.cpp src/ui/ScrollPanel.cpp src/ui/LongEditor.cpp
-    src/ui/TestWindow.cpp src/ui/Overlay.cpp src/ui/ObjectEditing.cpp
+    src/ui/TestWindow.cpp src/ui/Overlay.cpp src/ui/ObjectEditing.cpp src/ui/SmartSelection.cpp
     src/ui/PinWindow.cpp src/app/PngSaver.cpp
     src/app/CaptureSession.cpp src/app/TrayController.cpp src/app/Settings.cpp
     src/platform/LoginStart.cpp
-    src/platform/WindowDetector.cpp
+    src/platform/WindowDetector.cpp src/platform/RegionQuery.cpp
     src/platform/WindowsEntry.cpp src/platform/Desktop.cpp)
 set_target_properties(capture PROPERTIES AUTOMOC ON)
 target_compile_features(capture PUBLIC cxx_std_17)
 target_link_libraries(capture PUBLIC Qt6::Widgets)
 if(WIN32)
-    target_link_libraries(capture PRIVATE dwmapi gdi32 advapi32)
+    target_link_libraries(capture PRIVATE dwmapi gdi32 advapi32 ole32)
 endif()
 target_include_directories(capture PUBLIC src PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 qt_add_executable(Cloudscreen WIN32 src/main.cpp)

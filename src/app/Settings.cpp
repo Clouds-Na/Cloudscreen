@@ -61,7 +61,8 @@ void Settings::load()
     p.showDimensions=capture.value("showDimensions").toBool(true);
     p.includeCursor=capture.value("includeCursor").toBool(false);
     p.hidePins=capture.value("hidePins").toBool(false);
-    p.detectWindows=capture.value("detectWindows").toBool(false);
+    p.detectWindows=capture.value("detectWindows").toBool(true);
+    p.snapEdges=capture.value("snapEdges").toBool(true);
     p.guides=capture.value("guides").toBool(false);
     p.magnifier=capture.value("magnifier").toBool(false);
     p.doubleCopy=capture.value("doubleCopy").toBool(true);
@@ -122,6 +123,7 @@ QString Settings::write(const Preferences &p)
     capture["includeCursor"]=p.includeCursor;
     capture["hidePins"]=p.hidePins;
     capture["detectWindows"]=p.detectWindows;
+    capture["snapEdges"]=p.snapEdges;
     capture["guides"]=p.guides;
     capture["magnifier"]=p.magnifier;
     capture["doubleCopy"]=p.doubleCopy;

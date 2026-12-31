@@ -11,7 +11,8 @@ struct Preferences {
     bool showDimensions=true;
     bool includeCursor=false;
     bool hidePins=false;
-    bool detectWindows=false;
+    bool detectWindows=true;
+    bool snapEdges=true;
     bool guides=false;
     bool magnifier=false;
     bool doubleCopy=true;

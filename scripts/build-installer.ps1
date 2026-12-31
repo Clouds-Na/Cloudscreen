@@ -1,5 +1,5 @@
 param(
-    [string]$OutputDirectory = 'build/release-4.0.0',
+    [string]$OutputDirectory = 'build/release-4.1.0',
     [string]$Compiler = 'D:\Tool\InnoSetup\7\ISCC.exe'
 )
 $ErrorActionPreference = 'Stop'

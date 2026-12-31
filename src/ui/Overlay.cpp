@@ -25,12 +25,16 @@ Overlay::Overlay(QImage image, bool quick)
     setWindowTitle("Cloudscreen · 框选");
 }
 
-void Overlay::setAssist(bool lines,bool zoom,bool copy,QList<QRect> bounds)
+void Overlay::setAssist(bool lines,bool zoom,bool copy,QList<WindowDetector::Target> bounds,
+                        bool snap,WindowDetector::Query query)
 {
     guides=lines;
     magnifier=zoom;
     doubleCopy=copy;
     windows=std::move(bounds);
+    snapEdges=snap && !windows.isEmpty();
+    lookup=std::move(query);
+    for(auto &window:windows)window.bounds=window.bounds.intersected(frame.rect());
     if (guides || magnifier || !windows.isEmpty()) {
         setMouseTracking(true);
         trackPointer(mapFromGlobal(QCursor::pos()));
@@ -44,15 +48,6 @@ QPoint Overlay::sample(QPointF pos) const
         return qBound(0,qFloor(v*pixels/length),pixels-1);
     };
     return {axis(pos.x(),width(),frame.width()),axis(pos.y(),height(),frame.height())};
-}
-
-QRect Overlay::windowAt(QPointF pos) const
-{
-    if (!rect().contains(pos.toPoint())) return {};
-    const auto here=sample(pos);
-    for (const auto &bounds:windows)
-        if (bounds.contains(here)) return bounds.intersected(frame.rect());
-    return {};
 }
 
 QRect Overlay::lensBox() const
@@ -84,7 +79,7 @@ void Overlay::trackPointer(QPointF pos)
 {
     const auto old=assistRegion();
     pointer=pos;
-    if (drag==Drag::None) changeSelection(windowAt(pos));
+    if (drag==Drag::None) hoverWindow(pos);
     else dragTo(pos);
     update(old | assistRegion());
 }
@@ -148,6 +143,9 @@ QRect Overlay::badge(const QRectF &box, QString *text) const
         : QString("%1 × %2 px").arg(selected.width()).arg(selected.height());
     if (!error.isEmpty()) label=fontMetrics().elidedText(error,Qt::ElideRight,qMax(1,width()-40));
     else if (writing) label="正在处理图片…";
+    else if(!bar && hovered>=0 && drag==Drag::None && !box.isEmpty())
+        label=fontMetrics().elidedText(regionLabel(),Qt::ElideRight,qMax(1,width()-40));
+    else if(snapped)label=(showDimensions?label+"    ":QString())+"已吸附  ·  按住 Alt 取消";
     else if(!showDimensions && !box.isEmpty())return {};
     if (text) *text = label;
     int w = fontMetrics().horizontalAdvance(label) + 32;
@@ -173,8 +171,8 @@ void Overlay::changeSelection(const QRect &next)
     // Leave a margin for the outline and fractional DPI rounding.
     auto before = oldBox.toAlignedRect();
     auto after = newBox.toAlignedRect();
-    auto dirty = QRegion(before.adjusted(-2,-2,2,2)) | after.adjusted(-2,-2,2,2);
-    dirty -= before.intersected(after).adjusted(2,2,-2,-2);
+    auto dirty = QRegion(before.adjusted(-6,-6,6,6)) | after.adjusted(-6,-6,6,6);
+    dirty -= before.intersected(after).adjusted(6,6,-6,-6);
     update(dirty | oldBadge.adjusted(-2,-2,2,2) | badge(newBox).adjusted(-2,-2,2,2));
 }
 
@@ -210,14 +208,25 @@ void Overlay::paintEvent(QPaintEvent *event)
     if (!box.isEmpty()) shade.addRect(box);
     p.fillPath(shade, QColor(6, 17, 35, shadeAlpha));
     if (!box.isEmpty()) {
-        p.setPen(QPen(QColor("#3184ff"), 2));
+        const bool hover=!bar && drag==Drag::None && hovered>=0;
+        const QColor border(hover && level?"#00967c":"#3184ff");
+        p.setPen(QPen(border, 2));
         p.drawRect(box);
-        if (bar && (!reedit || bar->cropMode) && picked.isEmpty() && bar->tool==Tool::Move) {
+        if(snapped){
+            p.setPen(QPen(QColor("#00ac88"),3));
+            if(snapped.testFlag(Qt::TopEdge))p.drawLine(box.topLeft(),box.topRight());
+            if(snapped.testFlag(Qt::BottomEdge))p.drawLine(box.bottomLeft(),box.bottomRight());
+            if(snapped.testFlag(Qt::LeftEdge))p.drawLine(box.topLeft(),box.bottomLeft());
+            if(snapped.testFlag(Qt::RightEdge))p.drawLine(box.topRight(),box.bottomRight());
+        }
+        if (hover || (bar && (!reedit || bar->cropMode) && picked.isEmpty() && bar->tool==Tool::Move)) {
+            p.save();
             p.setRenderHint(QPainter::Antialiasing);
-            p.setBrush(QColor("#3184ff"));
+            p.setBrush(border);
             p.setPen(QPen(Qt::white,1.5));
             for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++)
                 if (x || y) p.drawEllipse(grip(box,x,y),5,5);
+            p.restore();
         }
     }
     drawObjects(p);
@@ -412,6 +421,7 @@ static QRect moved(QRect box,QPoint delta,QSize size)
 
 void Overlay::dragTo(QPointF pos)
 {
+    dragPointer=pos;
     const auto delta=pixel(pos)-pixel(anchor);
     auto box=doc.crop;
     switch (drag) {
@@ -430,18 +440,23 @@ void Overlay::dragTo(QPointF pos)
             if ((pos-anchor).manhattanLength()<3) { changeSelection(candidate); return; }
             candidate={};
         }
-        changeSelection(pixelBounds(anchor,pos,size(),frame.size()));
+        changeSelection(alignedBox(pixelBounds(anchor,pos,size(),frame.size()),
+            Qt::LeftEdge|Qt::RightEdge|Qt::TopEdge|Qt::BottomEdge));
         return;
     case Drag::Move:
         changeSelection(moved(box,delta,frame.size()));
         return;
-    case Drag::Resize:
+    case Drag::Resize: {
         if(handle.x()<0) box.setLeft(qBound(0,box.left()+delta.x(),box.right()));
         if(handle.x()>0) box.setRight(qBound(box.left(),box.right()+delta.x(),frame.width()-1));
         if(handle.y()<0) box.setTop(qBound(0,box.top()+delta.y(),box.bottom()));
         if(handle.y()>0) box.setBottom(qBound(box.top(),box.bottom()+delta.y(),frame.height()-1));
-        changeSelection(box);
+        Qt::Edges edges;
+        if(handle.x())edges|=handle.x()<0?Qt::LeftEdge:Qt::RightEdge;
+        if(handle.y())edges|=handle.y()<0?Qt::TopEdge:Qt::BottomEdge;
+        changeSelection(alignedBox(box,edges));
         return;
+    }
     case Drag::TextMove: {
         const auto original=doc.marks[textIndex].textBounds();
         const int xmax=qMax(box.left(),box.right()-original.width()+1);
@@ -484,6 +499,7 @@ void Overlay::dragTo(QPointF pos)
 
 void Overlay::abortDrag()
 {
+    snapped={};
     if(drag==Drag::Objects){doc.marks=std::move(originalMarks);doc.invalidate();}
     drag=Drag::None;
     textIndex=-1;
@@ -662,10 +678,14 @@ void Overlay::mousePressEvent(QMouseEvent *e)
     }
     if (e->button()!=Qt::LeftButton || drag!=Drag::None) return;
     anchor=e->position();
+    dragPointer=anchor;
+    altHeld=e->modifiers().testFlag(Qt::AltModifier);
     if (!bar) {
-        drag=Drag::Initial;
-        candidate=windowAt(anchor);
         trackPointer(anchor);
+        candidate=selected;
+        pending=false;
+        drag=Drag::Initial;
+        update();
         return;
     }
     if(bar->tool==Tool::Callout && doc.crop.contains(pixel(anchor))){
@@ -718,6 +738,7 @@ void Overlay::mousePressEvent(QMouseEvent *e)
 void Overlay::mouseMoveEvent(QMouseEvent *e)
 {
     if (writing) return;
+    altHeld=e->modifiers().testFlag(Qt::AltModifier);
     if (!bar) { trackPointer(e->position()); return; }
     constrain=e->modifiers().testFlag(Qt::ShiftModifier);
     if(magnifier) {
@@ -742,9 +763,11 @@ void Overlay::mouseReleaseEvent(QMouseEvent *e)
 {
     if (drag==Drag::None || e->button()!=Qt::LeftButton) return;
     constrain=e->modifiers().testFlag(Qt::ShiftModifier);
+    altHeld=e->modifiers().testFlag(Qt::AltModifier);
     dragTo(e->position());
     auto completed=drag;
     drag=Drag::None;
+    snapped={};
     if(completed==Drag::Objects){
         auto next=std::move(doc.marks);
         doc.marks=std::move(originalMarks);

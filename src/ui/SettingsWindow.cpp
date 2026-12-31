@@ -403,8 +403,11 @@ SettingsWindow::SettingsWindow(Settings *prefs)
     auto *hidePins=toggle(capture,"截图时隐藏已有贴图","结束或取消后恢复原先可见的贴图。",false);
     hidePins->setObjectName("hidePins");
     capture->addWidget(label("框选与编辑","strong"));
-    auto *detectWindows=toggle(capture,"自动识别窗口","悬停高亮，单击选中窗口，拖动可自由框选。",false);
+    auto *detectWindows=toggle(capture,"自动识别窗口","单击选窗，Tab 选内部区域，Shift+Tab 返回上一级。",true);
     detectWindows->setObjectName("detectWindows");
+    auto *snapEdges=toggle(capture,"吸附窗口边缘","识别窗口时，拖动框选或调整边缘可自动对齐。按住 Alt 暂停吸附。",true);
+    snapEdges->setObjectName("snapEdges");
+    connect(detectWindows,&QAbstractButton::toggled,snapEdges,&QWidget::setEnabled);
     auto *guides=toggle(capture,"水平与垂直辅助线","跟随鼠标对齐，辅助线不会出现在成图中。",false);
     guides->setObjectName("guides");
     auto *magnifier=toggle(capture,"像素放大镜","放大指针附近的原始像素，方便精确定位。",false);
@@ -523,6 +526,7 @@ SettingsWindow::SettingsWindow(Settings *prefs)
         includeCursor->setChecked(p.includeCursor);
         hidePins->setChecked(p.hidePins);
         detectWindows->setChecked(p.detectWindows);
+        snapEdges->setChecked(p.snapEdges);
         guides->setChecked(p.guides);
         magnifier->setChecked(p.magnifier);
         doubleCopy->setChecked(p.doubleCopy);
@@ -607,6 +611,7 @@ SettingsWindow::SettingsWindow(Settings *prefs)
             p.includeCursor=includeCursor->isChecked();
             p.hidePins=hidePins->isChecked();
             p.detectWindows=detectWindows->isChecked();
+            p.snapEdges=snapEdges->isChecked();
             p.guides=guides->isChecked();
             p.magnifier=magnifier->isChecked();
             p.doubleCopy=doubleCopy->isChecked();
@@ -626,7 +631,7 @@ SettingsWindow::SettingsWindow(Settings *prefs)
         };
         for(auto *box:{leftClick,mosaic,step,dbl,lineMode})connect(box,&QComboBox::currentIndexChanged,this,saveExtras);
         for(auto *item:{allow,right,dimensions,tool,automatic,copySaved,includeCursor,hidePins,
-                        detectWindows,guides,magnifier,doubleCopy})
+                        detectWindows,snapEdges,guides,magnifier,doubleCopy})
             connect(item,&QAbstractButton::clicked,this,saveExtras);
         for(auto *slider:{shade,opacity})connect(slider,&QSlider::valueChanged,this,saveExtras);
         connect(group,&QButtonGroup::buttonClicked,this,[=]{

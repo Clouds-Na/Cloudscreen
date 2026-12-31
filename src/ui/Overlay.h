@@ -1,5 +1,7 @@
 #pragma once
 #include "../core/Editor.h"
+#include "../platform/WindowDetector.h"
+#include <QHash>
 #include <QDialog>
 #include <optional>
 
@@ -12,6 +14,7 @@ public:
     explicit Overlay(QImage image, bool quick=false);
     QImage selection() const { return doc.render(frame); }
     QSize selectionSize() const { return doc.crop.size(); }
+    QRect highlighted() const { return selected; }
     bool isWriting() const {return writing;}
     void beginReedit(const PinDocument &pin);
     PinDocument pinDocument() const { return doc.pinDocument(frame); }
@@ -19,7 +22,8 @@ public:
     void setSplitting(bool on);
     void copyFailed();
     void setScreenWidth(bool enabled){screenWidth=enabled;}
-    void setAssist(bool guides,bool magnifier,bool doubleCopy,QList<QRect> windows);
+    void setAssist(bool guides,bool magnifier,bool doubleCopy,QList<WindowDetector::Target> windows,
+                   bool snap=true,WindowDetector::Query lookup=WindowDetector::query);
     void outputFailed(QString message);
     void setAppearance(bool dimensions,int transparency){
         showDimensions=dimensions;
@@ -95,11 +99,26 @@ private:
     bool quick;
     bool reedit=false;
     bool guides=false, magnifier=false, doubleCopy=true;
-    QList<QRect> windows;
+    QList<WindowDetector::Target> windows;
+    WindowDetector::Query lookup;
+    QHash<int,QList<QRect>> regionCache;
+    int hovered=-1,loading=-1;
+    QString appLabel;
+    QList<QRect> layers;
+    int level=0;
+    bool pending=false,emptyHint=false;
+    bool snapEdges=false,altHeld=false;
+    Qt::Edges snapped;
+    QPointF dragPointer;
+    void hoverWindow(QPointF pos);
+    void switchLevel(bool back);
+    void chooseLayer(int direction);
+    QString regionLabel() const;
+    QRect alignedBox(QRect raw,Qt::Edges edges);
+    bool event(QEvent *event) override;
     QPointF pointer;
     QRect candidate;
     QPoint sample(QPointF pos) const;
-    QRect windowAt(QPointF pos) const;
     QRect lensBox() const;
     QRegion assistRegion() const;
     void trackPointer(QPointF pos);
